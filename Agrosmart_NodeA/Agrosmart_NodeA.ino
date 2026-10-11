@@ -11,6 +11,7 @@
 #include "leds.h"
 #include "modbus_core.h"
 #include "lora_comms.h"
+#include "gps_core.h"
 
 // ═══════════════════════════════════════════════════════════════════════════
 // State
@@ -62,6 +63,23 @@ static void runCycle() {
         ledSet(PIN_LED_RED,   true);
     }
 
+    // ── 1b. GPS position + UTC time (non-blocking; failure is informational) ──
+    gpsApply(r);
+    {
+        GpsStatus g = gpsGetStatus();
+        if (g.fixValid) {
+            Serial.printf("[GPS]   FIX  lat=%.6f lon=%.6f  sats=%u hdop=%.1f  time=%s\n",
+                          r.latitude, r.longitude, g.satellites, g.hdop,
+                          r.timestamp_valid ? "GPS" : "none");
+        } else if (g.charsSeen == 0) {
+            Serial.println("[GPS]   NO DATA from module — check wiring/baud/power");
+        } else {
+            Serial.printf("[GPS]   searching... sats=%u  NMEA ok=%lu bad=%lu\n",
+                          g.satellites, (unsigned long)g.sentencesOk,
+                          (unsigned long)g.sentencesBad);
+        }
+    }
+
     // ── 2. Transmit ───────────────────────────────────────────────────────
     bool txOk = false;
     if (loraIsReady()) {
@@ -100,6 +118,7 @@ void setup() {
     ledInit();
     ledBootRipple();
     initModbus();
+    initGps();
 
     if (!initLora()) {
         ledAllOff();
@@ -134,5 +153,6 @@ void loop() {
         runCycle();
     }
 
-    delay(50);
+    gpsPoll();   // keep draining NMEA between cycles
+    delay(20);
 }

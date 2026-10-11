@@ -34,6 +34,11 @@
 #define RS485_BAUD             4800
 #define MODBUS_TIMEOUT_MS      500
 
+// GPS (NEO-6M / NEO-M8N default is 9600 baud, 1 Hz NMEA)
+#define GPS_BAUD               9600
+#define GPS_FIX_MAX_AGE_MS     5000UL      // position older than this = no live fix
+#define GPS_TIME_MAX_AGE_MS    3600000UL   // free-run on millis() up to 1 h after last GPS time
+
 // Timing
 #define TX_INTERVAL_MS        60000UL   // 60 s production cycle
 #define HEARTBEAT_INTERVAL_MS  30000UL   // white pulse every 30 s
