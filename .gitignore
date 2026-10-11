@@ -10,6 +10,13 @@
 !/AgroSmart_NodeC/
 !/SRIJAN_Security/
 
+# Project-owned library inside the sketchbook. A folder can only be re-included
+# if its parent is not ignored, so re-open libraries/, ignore everything in it
+# (third-party libraries stay untracked) and allow only SRIJAN_Security.
+!/libraries/
+/libraries/*
+!/libraries/SRIJAN_Security/
+
 # Never commit credentials, local tool state or build output
 **/secrets.h
 **/build/
