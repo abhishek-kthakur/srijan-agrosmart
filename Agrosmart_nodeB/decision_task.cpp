@@ -216,6 +216,13 @@ void vDecisionTask(void *pvParameters)
             // else: keep current_epoch as-is — stale but better than zero
         }
 
+        // Stamp the record itself when Node A had no GPS time, so
+        // sensor_records / SD CSV rows don't land at epoch 0 (1970).
+        if (sensorRecord.timestamp_valid == 0 && current_epoch != 0) {
+            sensorRecord.timestamp_epoch = current_epoch;
+            sensorRecord.timestamp_valid = 1;
+        }
+
         // ── 3. Build skeleton decision record ────────────────────────────────
         IrrigationDecision decision{};
 
@@ -245,7 +252,11 @@ void vDecisionTask(void *pvParameters)
 
         bool doIrrigate = false;  // set true only if ALL gates pass
 
-        if (sensorRecord.health_flag != HEALTH_OK) {
+        // GPS is location/time metadata only — irrigation math never uses it,
+        // so a missing fix must not block watering. Mask it out of the gate.
+        const uint8_t blockingFlags = sensorRecord.health_flag & (uint8_t)~HEALTH_NODEA_GPS_FAULT;
+
+        if (blockingFlags != HEALTH_OK) {
             // Node A or Node B sensor fault — do not trust the data
             decision.decision_reason = REASON_SENSOR_FAULT;
             decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;

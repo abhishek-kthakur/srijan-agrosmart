@@ -121,6 +121,7 @@ static void handleSensorPacket(const uint8_t *buf, int size)
         rec.health_flag |= HEALTH_NODEB_RAIN_FAULT;
     }
     if (!rec.gps_valid) {
+        // Informational only — decision_task masks this bit out of its safety gate.
         rec.health_flag |= HEALTH_NODEA_GPS_FAULT;
     }
 
