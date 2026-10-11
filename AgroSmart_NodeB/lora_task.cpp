@@ -29,6 +29,7 @@
 #include <LoRa.h>
 #include <string.h>
 #include <math.h>
+#include <esp_system.h>
 
 #include "config.h"
 #include "pins.h"
@@ -177,6 +178,58 @@ static void handleFeedbackPacket(const uint8_t *buf, int size)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Node C reboot tracking — the heartbeat carries Node C's persistent boot counter
+// and reset reason, so a brownout / watchdog reset at the pump becomes a visible
+// system log entry (SD + cloud) instead of an invisible glitch.
+// ─────────────────────────────────────────────────────────────────────────────
+static const char *resetReasonName(uint8_t r)
+{
+    switch ((esp_reset_reason_t)r) {
+        case ESP_RST_POWERON:   return "POWERON";
+        case ESP_RST_EXT:       return "EXTERNAL";
+        case ESP_RST_SW:        return "SOFTWARE";
+        case ESP_RST_PANIC:     return "PANIC";
+        case ESP_RST_INT_WDT:   return "INT_WDT";
+        case ESP_RST_TASK_WDT:  return "TASK_WDT";
+        case ESP_RST_WDT:       return "WDT";
+        case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+        case ESP_RST_BROWNOUT:  return "BROWNOUT";
+        default:                return "UNKNOWN";
+    }
+}
+
+static void trackNodeCReboot(const NodeCHeartbeat &hb)
+{
+    static bool     haveBaseline = false;
+    static uint32_t lastCount    = 0;
+
+    if (!haveBaseline) {
+        haveBaseline = true;
+        lastCount = hb.reboot_count;
+        LOG_INFO("LORA", "Node C boot #%lu, last reset reason: %s",
+                 (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+        return;
+    }
+    if (hb.reboot_count == lastCount) return;
+
+    bool abnormal = (hb.reset_reason != ESP_RST_POWERON && hb.reset_reason != ESP_RST_SW &&
+                     hb.reset_reason != ESP_RST_EXT);
+    LOG_WARN("LORA", "Node C REBOOTED: boot #%lu -> #%lu, reason %s",
+             (unsigned long)lastCount, (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+
+    SystemEventLog entry;
+    memset(&entry, 0, sizeof(entry));
+    entry.severity     = abnormal ? ERR_LEVEL_3_CRITICAL : ERR_LEVEL_2_OPERATIONAL;
+    entry.boot_time_ms = (uint32_t)millis();
+    strncpy(entry.source, "LORA_TASK", sizeof(entry.source) - 1);
+    snprintf(entry.message, sizeof(entry.message), "Node C reboot #%lu reason=%s",
+             (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+    pushLog(entry);
+
+    lastCount = hb.reboot_count;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // handleHeartbeatPacket — Node C → Node B (alive ping)
 // FMEA P2: fire-and-forget, drop if full — not mission-critical
 // ─────────────────────────────────────────────────────────────────────────────
@@ -199,6 +252,7 @@ static void handleHeartbeatPacket(const uint8_t *buf, int size)
 
     LOG_INFO("LORA", "Node C heartbeat | bat=%.2f V | status=0x%02X",
              hb.battery_voltage, hb.status_flag);
+    trackNodeCReboot(hb);
 
     if (heartbeatQueue != nullptr) {
         xQueueSend(heartbeatQueue, &hb, 0); // P2: drop if full
@@ -330,6 +384,9 @@ void vLoraTask(void *pvParameters)
 
                 if (hdr.magic_byte != LORA_MAGIC_BYTE) {
                     LOG_WARN("LORA", "Dropped: bad magic 0x%02X", hdr.magic_byte);
+                } else if (hdr.protocol_version != LORA_PROTOCOL_VERSION) {
+                    LOG_WARN("LORA", "Dropped: protocol v%u != v%u (firmware mismatch between nodes?)",
+                             hdr.protocol_version, LORA_PROTOCOL_VERSION);
                 } else {
                     switch (hdr.packet_type) {
                         case PACKET_SENSOR_DATA:

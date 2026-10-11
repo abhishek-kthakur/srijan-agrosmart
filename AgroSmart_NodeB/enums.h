@@ -93,7 +93,9 @@ enum IrrigationStatus : uint8_t
     IRRIGATION_COMPLETED = 0x03,
     IRRIGATION_BLOCKED_SAFETY = 0x04,
     IRRIGATION_ABORTED = 0x05,
-    IRRIGATION_FAILED = 0x06
+    IRRIGATION_FAILED = 0x06,
+    IRRIGATION_TIME_LIMIT = 0x07   // pump stopped at the runtime ceiling BEFORE the target volume
+                                   // was reached (partial delivery, not a fault)
 };
 
 // ==========================================
@@ -157,6 +159,8 @@ enum DecisionReason : uint8_t
     REASON_DAILY_LIMIT = 0x17,
     REASON_STABILIZATION_DELAY = 0x18,
     REASON_BELOW_THRESHOLD = 0x19,
-    REASON_INTERNAL_FAULT = 0x1A // Added for RTOS queue/memory limits
+    REASON_INTERNAL_FAULT = 0x1A, // Added for RTOS queue/memory limits
+    REASON_IN_PROGRESS = 0x1B,    // an irrigation command is already in flight
+    REASON_FAULT_COOLDOWN = 0x1C  // back-off after a failed/aborted/lost irrigation cycle
 };
 #endif // ENUMS_H

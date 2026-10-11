@@ -8,7 +8,7 @@
 // Protocol Identification
 // ==========================================
 #define LORA_MAGIC_BYTE 0xAB          // Changed to AB
-#define LORA_PROTOCOL_VERSION 0x01
+#define LORA_PROTOCOL_VERSION 0x02   // v2: NodeCHeartbeat gained reboot_count/reset_reason
 
 // ==========================================
 // Node Addresses
@@ -35,6 +35,14 @@
 #define FLAG_RESERVED_3 0x20
 #define FLAG_RESERVED_4 0x40
 #define FLAG_RESERVED_5 0x80
+
+// ==========================================
+// ACK status codes (AckPayload.status) - Node C -> Node B command acknowledgement
+// ==========================================
+#define ACK_STATUS_ACCEPTED          0x00   // command valid, cycle started (or emergency stop applied)
+#define ACK_STATUS_REJECTED_BUSY     0x01   // a cycle is already running
+#define ACK_STATUS_REJECTED_INVALID  0x02   // volume / zone / runtime failed validation
+#define ACK_STATUS_DUPLICATE         0x03   // retransmit of a command already handled
 
 // ==========================================
 // Common Packet Header

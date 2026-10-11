@@ -10,6 +10,7 @@
 #include "lora_protocol.h"
 #include "actuators.h"
 #include "sensors.h"
+#include "diagnostics.h"
 
 // ============================================================
 // comms.cpp
@@ -109,6 +110,8 @@ static void sendHeartbeat() {
     NodeCHeartbeat hb;
     hb.battery_voltage = readBatteryVoltage();
     hb.status_flag      = determineHeartbeatStatus(hb.battery_voltage);
+    hb.reboot_count     = getRebootCount();           // lets Node B/cloud see brownouts and
+    hb.reset_reason     = getLastResetReasonCode();   // watchdog resets that happen at the pump
 
     LoRaHeartbeatPacket pkt;
     memset(&pkt, 0, sizeof(pkt));
@@ -155,6 +158,11 @@ static void handleIncomingPacket(int packetSize) {
 
     if (pkt.header.magic_byte != LORA_MAGIC_BYTE) {
         Serial.printf("[COMMS] REJECT — bad magic 0x%02X\n", pkt.header.magic_byte);
+        return;
+    }
+    if (pkt.header.protocol_version != LORA_PROTOCOL_VERSION) {
+        Serial.printf("[COMMS] REJECT — protocol v%u != v%u (firmware mismatch with Node B?)\n",
+                      pkt.header.protocol_version, LORA_PROTOCOL_VERSION);
         return;
     }
     if (pkt.header.sender_id != NODE_B_ADDRESS) {

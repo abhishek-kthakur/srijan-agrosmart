@@ -106,6 +106,8 @@ struct NodeCHeartbeat
 {
     float battery_voltage;
     uint8_t status_flag;
+    uint32_t reboot_count;   // NVS-persistent boot counter of Node C (protocol v2)
+    uint8_t reset_reason;    // esp_reset_reason_t of the latest boot (protocol v2)
 } __attribute__((packed));
 
 // 7. The Learning Layer Record (Logged to SD)
