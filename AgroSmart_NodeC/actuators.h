@@ -26,12 +26,13 @@ void initActuators();
 void tickActuators();
 
 // comms.cpp calls this after validating an inbound LoRaCommandPacket.
-// Returns false (and does not start a cycle) if the state machine is
-// not IDLE, or if cmd.zone_id doesn't map to a physically wired valve —
-// currently only zone 1 is wired (see pins.h). The caller is
-// responsible for sending an IRRIGATION_FAILED feedback packet in that
-// case; this function does not transmit anything itself.
-bool startPumpCycle(const NodeCCommand &cmd);
+// Does not start a cycle (and transmits nothing itself) unless it returns
+// START_OK. The caller reports the outcome to Node B:
+//   START_BUSY    - the state machine is not IDLE
+//   START_INVALID - volume not finite/positive, zero runtime, empty id, or a
+//                   zone_id that is not physically wired (only zone 1 is - see pins.h)
+enum StartResult : uint8_t { START_OK = 0, START_BUSY, START_INVALID };
+StartResult startPumpCycle(const NodeCCommand &cmd);
 
 // comms.cpp calls this immediately on receiving FLAG_EMERGENCY, from
 // any state. Stops the pump immediately; if the valve is open, it still

@@ -38,6 +38,7 @@ static uint32_t lastHeartbeatMs = 0;
 // cross-reboot false-positive risk.
 static uint16_t lastAcceptedSeq = 0;
 static char     lastAcceptedCommandId[24] = {0};
+static uint8_t  lastAcceptedAckStatus = ACK_STATUS_ACCEPTED;   // what we told Node B the first time
 static bool     haveAcceptedAny = false;
 
 // ── CRC-16/Modbus — MUST be byte-identical to Node B's implementation ───
@@ -80,6 +81,32 @@ static void sendFeedback(const NodeCFeedback &fb) {
         Serial.printf("[COMMS] TX FAILED — feedback for cmd=%s did not transmit. "
                       "Node B will not learn this cycle's result.\n", fb.command_id);
     }
+}
+
+// ── Transmit a LoRaAckPacket (PACKET_COMMAND_ACK) ───────────────────────
+// Tells Node B "your command reached me and this is what I did with it", so it
+// can stop retrying long before the pump cycle's final feedback exists.
+static void sendAck(uint16_t acknowledgedSeq, uint8_t status) {
+    LoRaAckPacket pkt;
+    memset(&pkt, 0, sizeof(pkt));
+
+    pkt.header.magic_byte       = LORA_MAGIC_BYTE;
+    pkt.header.protocol_version = LORA_PROTOCOL_VERSION;
+    pkt.header.sender_id        = NODE_C_ADDRESS;
+    pkt.header.receiver_id      = NODE_B_ADDRESS;
+    pkt.header.packet_type      = PACKET_COMMAND_ACK;
+    pkt.header.payload_length   = sizeof(AckPayload);
+    pkt.header.flags            = FLAG_NONE;
+    pkt.header.sequence_id      = ++outboundSeq;
+    pkt.payload.acknowledged_sequence = acknowledgedSeq;
+    pkt.payload.status                = status;
+    pkt.crc16 = crc16Modbus((uint8_t *)&pkt, sizeof(LoRaAckPacket) - 2);
+
+    LoRa.beginPacket();
+    LoRa.write((uint8_t *)&pkt, sizeof(LoRaAckPacket));
+    bool ok = (bool)LoRa.endPacket();
+    Serial.printf("[COMMS] TX ack | seq=%u status=0x%02X %s\n",
+                  acknowledgedSeq, status, ok ? "" : "(TX FAILED)");
 }
 
 // ── Immediate rejection — command never became a cycle (busy/invalid zone) ─
@@ -210,16 +237,24 @@ static void handleIncomingPacket(int packetSize) {
 
     // ── Emergency stop takes priority over everything, from any state ───
     if (pkt.header.flags & FLAG_EMERGENCY) {
+        lastAcceptedAckStatus = ACK_STATUS_ACCEPTED;
+        sendAck(pkt.header.sequence_id, ACK_STATUS_ACCEPTED);
         emergencyStop();
         return;   // feedback (IRRIGATION_ABORTED) is sent by tickComms()
                   // once actuators.cpp finishes its bleed-and-close sequence
     }
 
-    // ── Normal command — actuators.cpp owns zone/state validation.
-    // Rejection reasons (busy vs invalid zone) are distinguished in the
-    // Serial log actuators.cpp already prints; enums.h has no separate
-    // "busy" IrrigationStatus code, so both map to IRRIGATION_FAILED here.
-    if (!startPumpCycle(pkt.payload)) {
+    // ── Normal command — actuators.cpp owns zone/state/value validation.
+    // Node B gets an immediate ACK saying accepted / busy / invalid; a rejected
+    // command additionally gets an IRRIGATION_FAILED feedback so the cycle is
+    // closed on its side.
+    StartResult r = startPumpCycle(pkt.payload);
+    uint8_t ackStatus = (r == START_OK)   ? ACK_STATUS_ACCEPTED
+                      : (r == START_BUSY) ? ACK_STATUS_REJECTED_BUSY
+                                          : ACK_STATUS_REJECTED_INVALID;
+    lastAcceptedAckStatus = ackStatus;
+    sendAck(pkt.header.sequence_id, ackStatus);
+    if (r != START_OK) {
         sendRejection(pkt.payload.command_id, IRRIGATION_FAILED);
     }
 }

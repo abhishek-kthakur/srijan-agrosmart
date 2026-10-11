@@ -191,17 +191,27 @@ bool lastCycleFaulted() {
     return lastCycleFaultFlag;
 }
 
-bool startPumpCycle(const NodeCCommand &cmd) {
+StartResult startPumpCycle(const NodeCCommand &cmd) {
     if (state != IDLE) {
         Serial.println("[ACTUATORS] REJECTED — cycle already in progress.");
-        return false;
+        return START_BUSY;
+    }
+
+    // Never trust the sender's numbers: NaN/inf/zero/negative values would otherwise
+    // turn into a nonsense runtime. (Over-large volumes are clamped below.)
+    if (!isfinite(cmd.target_volume_l) || cmd.target_volume_l <= 0.0f ||
+        cmd.max_runtime_sec == 0 || cmd.command_id[0] == '\0') {
+        Serial.printf("[ACTUATORS] REJECTED — invalid command (vol=%.2f runtime=%us id_len=%u).\n",
+                      cmd.target_volume_l, cmd.max_runtime_sec,
+                      (unsigned)strnlen(cmd.command_id, sizeof(cmd.command_id)));
+        return START_INVALID;
     }
 
     // Only zone 1 is physically wired (see pins.h — VALVE_ZONE_2 is
     // protocol-reserved but has no relay channel installed).
     if (cmd.zone_id != 1) {
         Serial.printf("[ACTUATORS] REJECTED — zone_id=%u not physically wired.\n", cmd.zone_id);
-        return false;
+        return START_INVALID;
     }
 
     strncpy(activeCommandId, cmd.command_id, sizeof(activeCommandId) - 1);
@@ -235,7 +245,7 @@ bool startPumpCycle(const NodeCCommand &cmd) {
 
     valveOn();
     setState(VALVE_OPENING);
-    return true;
+    return START_OK;
 }
 
 void emergencyStop() {
@@ -346,6 +356,8 @@ void tickActuators() {
             // ── Time-based ceiling (3-tier clamp backstop) ───────────────
             if (elapsed >= effectiveRuntimeMs) {
                 Serial.println("[SAFETY] Runtime ceiling reached — stopping pump.");
+                // Target volume was NOT reached (checked above): partial delivery, not a fault.
+                finalStatusFlag = IRRIGATION_TIME_LIMIT;
                 pumpOff();
                 setState(VALVE_CLOSING);
             }

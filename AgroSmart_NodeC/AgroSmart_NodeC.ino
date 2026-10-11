@@ -105,8 +105,19 @@ void setup() {
         .idle_core_mask = 0,      // don't subscribe the idle tasks, only loop()
         .trigger_panic = true     // panic + reboot on timeout
     };
-    esp_task_wdt_init(&wdtConfig);
-    esp_task_wdt_add(NULL);       // watch the current (loop) task
+    // 3.x returns ESP_ERR_INVALID_STATE if the Arduino core already started the
+    // TWDT: then reconfigure it instead of silently running with the default timeout.
+    esp_err_t wdtErr = esp_task_wdt_init(&wdtConfig);
+    if (wdtErr == ESP_ERR_INVALID_STATE) wdtErr = esp_task_wdt_reconfigure(&wdtConfig);
+    if (wdtErr != ESP_OK) {
+        Serial.printf("[SETUP] WARNING: watchdog config failed (err=%d)\n", (int)wdtErr);
+    }
+    wdtErr = esp_task_wdt_add(NULL);       // watch the current (loop) task
+    if (wdtErr != ESP_OK) {
+        Serial.printf("[SETUP] WARNING: watchdog could not watch loop() (err=%d)\n", (int)wdtErr);
+    } else {
+        Serial.printf("[SETUP] Watchdog armed (%d ms)\n", (int)WDT_TIMEOUT_MS);
+    }
 
     Serial.println("\n[SETUP] Node C ready. Listening for commands from Node B.\n");
 }
