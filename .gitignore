@@ -1,0 +1,25 @@
+# AgroSmart — whitelist-style ignore.
+# This directory is also the Arduino sketchbook (third-party libraries, tool
+# folders). Ignore everything by default and track only the project folders.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/Agrosmart_NodeA/
+!/Agrosmart_nodeB/
+!/AgroSmart_NodeC/
+!/SRIJAN_Security/
+
+# Never commit credentials, local tool state or build output
+**/secrets.h
+**/build/
+**/__pycache__/
+*.pyc
+*.bin
+*.elf
+*.map
+*.log
+
+# TEMPORARY: contains the WiFi password and Supabase key in plain text.
+# Remove this line once credentials are moved into an untracked secrets.h.
+/Agrosmart_nodeB/config.h

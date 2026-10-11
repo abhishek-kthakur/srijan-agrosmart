@@ -1,0 +1,11 @@
+# Normalise line endings in the repository to LF (the project currently mixes
+# CRLF and LF between nodes); working-tree files keep their local endings.
+* text=auto eol=lf
+
+*.ino   text
+*.cpp   text
+*.h     text
+*.py    text
+*.md    text
+*.sql   text
+*.json  text
