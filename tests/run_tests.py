@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Build and run all host (PC) tests. No hardware or ESP32 toolchain needed.
+
+    python tests/run_tests.py            # run everything
+    python tests/run_tests.py gps        # only tests whose name contains "gps"
+
+C++ tests compile the REAL firmware source files against the fake Arduino layer
+in tests/stubs. Exit status is non-zero if anything fails (CI-friendly).
+"""
+import os
+import subprocess
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+BUILD = os.path.join(ROOT, "tests", "build")
+
+STUBS = "tests/stubs"
+
+# (name, [sources], [include dirs])  - paths relative to the repository root
+CPP_TESTS = [
+    ("nodeA/soil_stale",
+     ["tests/nodeA/test_soil_stale.cpp", "AgroSmart_NodeA/soil_stale.cpp"],
+     [STUBS, "AgroSmart_NodeA"]),
+    ("nodeA/gps_core",
+     ["tests/nodeA/test_gps_core.cpp", "AgroSmart_NodeA/gps_core.cpp"],
+     [STUBS, "AgroSmart_NodeA"]),
+]
+
+PY_TESTS = [
+    "AgroSmart_NodeB/NodeB_Display_Pi_Pico/tests/test_confirm.py",
+]
+
+CXX = os.environ.get("CXX", "g++")
+
+
+def run_cpp(name, sources, includes):
+    os.makedirs(BUILD, exist_ok=True)
+    exe = os.path.join(BUILD, name.replace("/", "_") + (".exe" if os.name == "nt" else ""))
+    cmd = [CXX, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-O1", "-g"]
+    for inc in includes:
+        cmd += ["-I", os.path.join(ROOT, inc)]
+    cmd += [os.path.join(ROOT, s) for s in sources] + ["-o", exe]
+    comp = subprocess.run(cmd, capture_output=True, text=True)
+    if comp.returncode != 0:
+        print(comp.stdout + comp.stderr)
+        return False
+    res = subprocess.run([exe], capture_output=True, text=True)
+    print(res.stdout, end="")
+    if res.stderr:
+        print(res.stderr, end="")
+    return res.returncode == 0
+
+
+def run_py(path):
+    res = subprocess.run([sys.executable, "-I", os.path.join(ROOT, path)],
+                         capture_output=True, text=True)
+    out = res.stdout + res.stderr
+    print(out, end="" if out.endswith("\n") else "\n")
+    return res.returncode == 0
+
+
+def main():
+    pattern = sys.argv[1] if len(sys.argv) > 1 else ""
+    failed = []
+    ran = 0
+    for name, sources, includes in CPP_TESTS:
+        if pattern in name:
+            print("=== %s" % name)
+            ran += 1
+            if not run_cpp(name, sources, includes):
+                failed.append(name)
+    for path in PY_TESTS:
+        if pattern in path:
+            print("=== %s" % path)
+            ran += 1
+            if not run_py(path):
+                failed.append(path)
+    print("\n%d test program(s) run, %d failed" % (ran, len(failed)))
+    for f in failed:
+        print("  FAILED:", f)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

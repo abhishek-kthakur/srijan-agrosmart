@@ -8,6 +8,7 @@
 !/AgroSmart_NodeA/
 !/AgroSmart_NodeB/
 !/AgroSmart_NodeC/
+!/tests/
 
 # Project-owned library inside the sketchbook. A folder can only be re-included
 # if its parent is not ignored, so re-open libraries/, ignore everything in it
