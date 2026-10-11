@@ -47,6 +47,10 @@ static NodeCFeedback pendingFeedback;
 //    only cleared when the NEXT cycle actually starts ─────────────────
 static bool lastCycleFaultFlag = false;
 
+// ── Forward declaration — forceHardStopToIdle() (below) calls this before its
+//    definition further down the file. ─────────────────────────────────────
+static void publishFeedback(uint8_t statusFlag);
+
 // ── Relay helpers — active-LOW ──────────────────────────────────────────
 static void pumpOn()   { digitalWrite(PUMP_RELAY_PIN,     LOW);  Serial.println("[PUMP]  ON"); }
 static void pumpOff()  { digitalWrite(PUMP_RELAY_PIN,     HIGH); Serial.println("[PUMP]  OFF"); }
