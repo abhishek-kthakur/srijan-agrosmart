@@ -26,7 +26,3 @@
 *.elf
 *.map
 *.log
-
-# TEMPORARY: contains the WiFi password and Supabase key in plain text.
-# Remove this line once credentials are moved into an untracked secrets.h.
-/AgroSmart_NodeB/config.h
