@@ -51,7 +51,7 @@ enum ErrorSeverity : uint8_t
 //
 // Node B sets its own bits in lora_task / uart_task BEFORE pushing
 // the record into sensorQueue. Node A's bits arrive pre-set in the
-// received packet. decision_task bails on ANY non-zero flag.
+// received packet. decision_task bails on any non-zero flag EXCEPT HEALTH_NODEA_GPS_FAULT (informational).
 // ==========================================
 #define HEALTH_OK               0x00  // All systems nominal
 
