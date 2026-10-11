@@ -87,7 +87,11 @@ static bool parseEpoch(const char *hhmmss, const char *ddmmyy, uint32_t &out) {
     int yr = 2000 + yy;
 
     if (hh > 23 || mm > 59 || ss > 60 || dd < 1 || dd > 31 || mo < 1 || mo > 12) return false;
-    if (yr < 2024 || yr > 2099) return false;   // rejects receiver default dates
+    // Plausibility window. NMEA carries a 2-digit year, so the receiver's default
+    // date 06-01-1980 would read as 2080, and modules with old firmware report
+    // dates ~19.7 years early after the GPS week-number rollover (e.g. 2006).
+    // Both fall outside 2024..2060 and are rejected.
+    if (yr < 2024 || yr > 2060) return false;
 
     int32_t days = daysFromCivil(yr, (unsigned)mo, (unsigned)dd);
     out = (uint32_t)days * 86400UL + (uint32_t)hh * 3600UL + (uint32_t)mm * 60UL + (uint32_t)ss;
