@@ -140,6 +140,35 @@ void injectEnvironmentData(float &air_temp, float &pressure, float &rainfall)
 }
 
 // ============================================================
+// Watchdog-friendly wait
+//
+// The sensor poll interval is long (30 min in production) but health_task
+// declares this task stale after TASK_TIMEOUT_MS[HTASK_ENV] without a
+// healthPing() and reboots the node after two stale checks. A single
+// vTaskDelay(SENSOR_POLL_INTERVAL_MS) therefore caused a reboot roughly every
+// three minutes. The wait is sliced and the task pings between slices; the
+// poll cadence itself is unchanged.
+// ============================================================
+#define ENV_WATCHDOG_SLICE_MS 5000UL
+
+// Guard against re-introducing the bug: the slice must leave generous margin
+// (>= 3 slices) inside the supervisor's timeout for this task.
+static_assert(ENV_WATCHDOG_SLICE_MS * 3UL <= TASK_TIMEOUT_MS[HTASK_ENV],
+              "ENV_WATCHDOG_SLICE_MS too long for TASK_TIMEOUT_MS[HTASK_ENV]");
+
+static void waitWithWatchdog(uint32_t totalMs)
+{
+    uint32_t remaining = totalMs;
+    while (remaining > 0) {
+        uint32_t slice = (remaining < ENV_WATCHDOG_SLICE_MS) ? remaining
+                                                             : ENV_WATCHDOG_SLICE_MS;
+        vTaskDelay(pdMS_TO_TICKS(slice));
+        remaining -= slice;
+        healthPing(HTASK_ENV);
+    }
+}
+
+// ============================================================
 // FreeRTOS Task
 // ============================================================
 void vEnvironmentTask(void *pvParameters)
@@ -260,6 +289,6 @@ void vEnvironmentTask(void *pvParameters)
                   isnan(newPressure) ? "OFFLINE" : (String(newPressure, 2) + " hPa").c_str(),
                   isnan(newRainfall) ? "OFFLINE" : (String(newRainfall, 2) + " mm").c_str());
 
-        vTaskDelay(pdMS_TO_TICKS(SENSOR_POLL_INTERVAL_MS));
+        waitWithWatchdog(SENSOR_POLL_INTERVAL_MS);
     }
 }

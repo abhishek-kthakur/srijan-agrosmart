@@ -60,7 +60,9 @@ enum HeapSeverity : uint8_t {
 // Watchdog silence thresholds per task (ms)
 // Single stale = WARN. Two consecutive stale = controlled reboot.
 // ═══════════════════════════════════════════════════════════════
-static const uint32_t TASK_TIMEOUT_MS[HTASK_COUNT] = {
+// constexpr (not just const) so other files can static_assert against a task's
+// timeout at compile time — see ENV_WATCHDOG_SLICE_MS in environment_task.cpp.
+static constexpr uint32_t TASK_TIMEOUT_MS[HTASK_COUNT] = {
     15000,   // LORA
     15000,   // UART
     15000,   // DECISION
