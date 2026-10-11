@@ -39,8 +39,21 @@
 #define GPS_FIX_MAX_AGE_MS     5000UL      // position older than this = no live fix
 #define GPS_TIME_MAX_AGE_MS    3600000UL   // free-run on millis() up to 1 h after last GPS time
 
+// Stuck-probe detection: all 7 soil values identical for this many consecutive
+// repeats (60 s cycle -> 31 identical readings, about 30 minutes) = stale probe.
+#define SOIL_STALE_REPEATS     30
+
+// Radio start-up: retry, then reboot instead of halting forever.
+#define LORA_INIT_RETRIES      5
+#define LORA_INIT_RETRY_MS     2000UL
+#define LORA_FAIL_REBOOT_MS    30000UL
+
+// Hardware watchdog (loop() must complete a pass within this time).
+// A full cycle (Modbus wait + LoRa TX) is about 1.5 s, so 15 s is generous.
+#define WDT_TIMEOUT_MS         15000UL
+
 // Timing
-#define TX_INTERVAL_MS        60000UL   // 60 s production cycle
+#define TX_INTERVAL_MS       60000UL   // 60 s production cycle
 #define HEARTBEAT_INTERVAL_MS  30000UL   // white pulse every 30 s
 
 // Health flag bits — HEALTH_OK / HEALTH_NODEA_SOIL_FAULT / HEALTH_NODEA_COMM_FAULT

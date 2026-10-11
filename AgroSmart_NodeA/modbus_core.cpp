@@ -3,6 +3,7 @@
 #include "pins.h"
 #include "config.h"
 #include "crc16.h"
+#include "soil_stale.h"
 
 // ═══════════════════════════════════════════════════════════════════════════
 // RS-485 / Modbus RTU
@@ -11,7 +12,10 @@
 static inline void rs485Tx() { digitalWrite(RE_DE_PIN, HIGH); delayMicroseconds(100); }
 static inline void rs485Rx() { Serial2.flush(); delayMicroseconds(100); digitalWrite(RE_DE_PIN, LOW); }
 
+static SoilStaleState g_soilStale;
+
 void initModbus() {
+    soilStaleInit(&g_soilStale);
     pinMode(RE_DE_PIN, OUTPUT);
     rs485Rx();
     Serial2.begin(RS485_BAUD, SERIAL_8N1, RX2_PIN, TX2_PIN);
@@ -68,6 +72,7 @@ bool readSoilSensor(MasterSensorRecord &r) {
         r.health_flag |= HEALTH_NODEA_SOIL_FAULT;
         r.vwc_percent  = NAN;
         r.soil_temp = r.ec = r.ph = r.nitrogen = r.phosphorus = r.potassium = NAN;
+        soilStaleInit(&g_soilStale);
         Serial.println("[SOIL]  Modbus read FAILED — no response or CRC error");
         return false;
     }
@@ -84,14 +89,29 @@ bool readSoilSensor(MasterSensorRecord &r) {
         r.soil_temp   < -40.0f || r.soil_temp   >  85.0f ||
         r.ph          <  3.0f  || r.ph          >  10.0f) {
         r.health_flag |= HEALTH_NODEA_SOIL_FAULT;
+        soilStaleInit(&g_soilStale);
         Serial.printf("[SOIL]  Sanity fail — VWC=%.1f Temp=%.1f pH=%.1f\n",
                       r.vwc_percent, r.soil_temp, r.ph);
         return false;
     }
 
+    // Stuck-probe check: CRC and range checks pass for a hung probe that keeps
+    // answering with the same registers, so compare against recent history.
+    const float values[SOIL_VALUE_COUNT] = {
+        r.vwc_percent, r.soil_temp, r.ec, r.ph, r.nitrogen, r.phosphorus, r.potassium
+    };
+    bool stale = soilStaleUpdate(&g_soilStale, values, SOIL_STALE_REPEATS);
+
     Serial.printf("[SOIL]  VWC=%.1f%%  Temp=%.1fC  EC=%.2f  pH=%.1f\n",
                   r.vwc_percent, r.soil_temp, r.ec, r.ph);
     Serial.printf("        N=%.0f  P=%.0f  K=%.0f  mg/kg\n",
                   r.nitrogen, r.phosphorus, r.potassium);
+
+    if (stale) {
+        r.health_flag |= HEALTH_NODEA_SOIL_FAULT;
+        Serial.printf("[SOIL]  STALE - all 7 values identical for %u+ readings; "
+                      "probe may be hung. Data flagged as faulty.\n", (unsigned)SOIL_STALE_REPEATS);
+        return false;
+    }
     return true;
 }
