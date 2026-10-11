@@ -53,7 +53,7 @@
 #define NODE_C_TIMEOUT_MS  ( 5UL * 60UL * 1000UL)   //  5 min
 
 // ─────────────────────────────────────────────────────────────
-// Queue capacities — must match Agrosmart_nodeB.ino xQueueCreate() calls
+// Queue capacities — must match AgroSmart_NodeB.ino xQueueCreate() calls
 // Index order: sensor, command, feedback, log, decision,
 //              heartbeat, cloud, sd, irrigationLog
 // ─────────────────────────────────────────────────────────────
@@ -82,7 +82,7 @@ static const uint8_t QUEUE_WARN_PCT[HEALTH_QUEUE_COUNT] = {
 };
 
 // ─────────────────────────────────────────────────────────────
-// Global state — g_taskHandles is defined in Agrosmart_nodeB.ino
+// Global state — g_taskHandles is defined in AgroSmart_NodeB.ino
 // ─────────────────────────────────────────────────────────────
 static SystemHealthState  g_health;
 static SemaphoreHandle_t  g_healthMutex = nullptr;
@@ -366,7 +366,7 @@ void vHealthTask(void *pvParameters)
     // probe below, which was updated to match.
 
     // Pi Pico UART2 link is opened once in setup() before any task starts —
-    // see Agrosmart_nodeB.ino.
+    // see AgroSmart_NodeB.ino.
 
     // ── Load NVS boot metadata ───────────────────────────────
     memset(&g_health, 0, sizeof(g_health));

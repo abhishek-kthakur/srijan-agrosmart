@@ -5,8 +5,8 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
-!/Agrosmart_NodeA/
-!/Agrosmart_nodeB/
+!/AgroSmart_NodeA/
+!/AgroSmart_NodeB/
 !/AgroSmart_NodeC/
 !/SRIJAN_Security/
 
@@ -22,4 +22,4 @@
 
 # TEMPORARY: contains the WiFi password and Supabase key in plain text.
 # Remove this line once credentials are moved into an untracked secrets.h.
-/Agrosmart_nodeB/config.h
+/AgroSmart_NodeB/config.h

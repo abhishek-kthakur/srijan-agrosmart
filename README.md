@@ -4,8 +4,8 @@ Closed-loop irrigation system on three ESP32 nodes linked by 433 MHz LoRa.
 
 | Folder | Role | Runtime |
 |---|---|---|
-| `Agrosmart_NodeA/` | Field sensor: RS-485 soil probe, GPS, LoRa TX | Arduino loop |
-| `Agrosmart_nodeB/` | Gateway and decision engine, SD log, Supabase upload, Pi Pico HMI link | FreeRTOS |
+| `AgroSmart_NodeA/` | Field sensor: RS-485 soil probe, GPS, LoRa TX | Arduino loop |
+| `AgroSmart_NodeB/` | Gateway and decision engine, SD log, Supabase upload, Pi Pico HMI link | FreeRTOS |
 | `AgroSmart_NodeC/` | Actuator: pump, valve, flow meter, current sensing | `millis()` state machine |
 | `SRIJAN_Security/` | AES-128-GCM security library (not yet integrated into any node) | library |
 

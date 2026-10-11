@@ -7,7 +7,7 @@
 //   I2C Bus 1 (Wire1) : GPIO 33 (SDA), 32 (SCL) → PCA9685 LEDs + SEN0575 Rain Gauge
 //
 // Both Wire.begin() and Wire1.begin() are called ONCE, centrally, in
-// Agrosmart_nodeB.ino's setup() — before any task starts, so both buses
+// AgroSmart_NodeB.ino's setup() — before any task starts, so both buses
 // are guaranteed initialized regardless of which tasks actually run
 // (e.g. this task doesn't start at all in DEVELOPMENT_MODE, but
 // led_task/health_task still need Wire1 either way). This task used to
@@ -155,7 +155,7 @@ void vEnvironmentTask(void *pvParameters)
         return;
     }
 
-    // I2C-0/I2C-1 are already initialized centrally in setup() (Agrosmart_nodeB.ino)
+    // I2C-0/I2C-1 are already initialized centrally in setup() (AgroSmart_NodeB.ino)
     // before any task starts — do not re-begin() either bus here.
 
     // --------------------------------------------------------

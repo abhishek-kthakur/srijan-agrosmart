@@ -1,5 +1,5 @@
 /**
- * Agrosmart_NodeA.ino  —  Production Firmware v2.0
+ * AgroSmart_NodeA.ino  —  Production Firmware v2.0
  */
 
 #include <Arduino.h>

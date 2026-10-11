@@ -11,7 +11,7 @@
 Node A operates as a strict sensory ingest node. It samples environmental metrics via hardwired interfaces and dispatches telemetry without retaining state.
 
 **File & Module Inventory**
-- **[Agrosmart_NodeA.ino](file:///C:/Users/abhishek%20kumar%20thaku/OneDrive/Documents/Arduino/Agrosmart_NodeA/Agrosmart_NodeA.ino)**
+- **[AgroSmart_NodeA.ino](file:///C:/Users/abhishek%20kumar%20thaku/OneDrive/Documents/Arduino/Agrosmart_NodeA/AgroSmart_NodeA.ino)**
   - `setup()` (L89): Initializes GPIOs, serial peripherals, and boot indicators.
   - `loop()` (L121): Time-slotted execution of sensor polling.
   - `runCycle()` (L27): Invokes Modbus reads and triggers LoRa transmissions.
@@ -41,7 +41,7 @@ Node A operates as a strict sensory ingest node. It samples environmental metric
 Node B acts as the system\'s asymmetric multiprocessing brain (ESP32-WROOM-32U running FreeRTOS). It merges Node A\'s UART/LoRa ingest with local I2C telemetry, calculates the FAO-56 Penman-Monteith deficit, commands Node C, and syncs with the Supabase Cloud.
 
 **File & Module Inventory**
-- **[Agrosmart_nodeB.ino](file:///C:/Users/abhishek%20kumar%20thaku/OneDrive/Documents/Arduino/Agrosmart_nodeB/Agrosmart_nodeB.ino)**
+- **[AgroSmart_NodeB.ino](file:///C:/Users/abhishek%20kumar%20thaku/OneDrive/Documents/Arduino/Agrosmart_nodeB/AgroSmart_NodeB.ino)**
   - `setup()` (L75): Initializes all FreeRTOS Queues, SPI/I2C buses, and spawns asymmetric tasks pinned to Core 0 (`vCloudTask`, `vHealthTask`) and Core 1 (`vSdTask`, `vLoraTask`, `vDecisionTask`, `vUartTask`).
 - **[cloud_task.cpp](file:///C:/Users/abhishek%20kumar%20thaku/OneDrive/Documents/Arduino/Agrosmart_nodeB/cloud_task.cpp)**
   - `vCloudTask(void* pvParameters)` (L75): Blocks on `cloudQueue` and `logQueue`. Stack-allocates JSON for idempotency to avoid Heap fragmentation.

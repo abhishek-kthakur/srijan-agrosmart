@@ -6,7 +6,7 @@
  *
  * The operator places this file on the SD card before field deployment.
  * Node B reads it at every boot. If the file is absent or invalid, the
- * system falls back to the hardcoded defaults in Agrosmart_nodeB.ino and
+ * system falls back to the hardcoded defaults in AgroSmart_NodeB.ino and
  * logs a warning — it does NOT halt.
  *
  * JSON schema (all fields required):
