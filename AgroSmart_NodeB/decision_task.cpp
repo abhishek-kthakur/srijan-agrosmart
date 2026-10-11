@@ -15,48 +15,58 @@
 #include "esp_random.h"
 #include "health_task.h"
 #include "environment_task.h"
+#include "irrigation_ledger.h"
+#include "manual_stop.h"
 #include "logger.h"
 
 // =====================================================
 // Persistent State
 // =====================================================
 static uint32_t current_epoch       = 0;
-static uint32_t last_day_number     = 0;
-static bool     day_initialized     = false;
 
-// Random boot token — ensures decision_id uniqueness even at epoch=0 (cold boot,
-// RTC not yet synced). Changes on every power-on so rows never collide.
+// Random boot token — ensures decision_id / command_id uniqueness even at epoch=0
+// (cold boot, RTC not yet synced). Changes on every power-on so ids never collide.
 static uint32_t decisionBootToken   = 0;
 
-static float    daily_total_l       = 0.0f;
-static float    pending_volume_l    = 0.0f;
 static uint32_t last_irrigation_epoch = 0;
 
+// Water accounting + the single in-flight command (see irrigation_ledger.h).
+static IrrigationLedger g_ledger;
+
+static inline uint32_t uptimeSeconds() { return (uint32_t)(millis() / 1000UL); }
+
+// Day number used to reset the daily total. 0 = wall-clock time unknown.
+static uint32_t dayNumberFromEpoch(uint32_t epoch)
+{
+    if (epoch == 0) return 0;
+    return (uint32_t)((epoch + (uint32_t)DAY_ROLLOVER_UTC_OFFSET_SEC) / SECONDS_PER_DAY);
+}
+
 // =====================================================
-// NVS: pending_volume_l survives power loss mid-irrigation
-// Namespace "decision", key "pending_l" (float stored as uint32 raw bits)
+// NVS: the ledger (daily total, in-flight command) survives reboots and power cuts
+// Namespace "decision", key "ledger" (binary blob, checksummed)
 // =====================================================
 static Preferences decisionNvs;
 
-static void nvsSavePending(float val)
+static void ledgerSave()
 {
-    decisionNvs.begin("decision", false);
-    uint32_t bits;
-    memcpy(&bits, &val, 4);
-    decisionNvs.putUInt("pending_l", bits);
+    ledger_seal(&g_ledger);
+    if (!decisionNvs.begin("decision", false)) {
+        LOG_ERROR("DECISION", "NVS open failed - ledger not persisted");
+        return;
+    }
+    size_t n = decisionNvs.putBytes("ledger", &g_ledger, sizeof(g_ledger));
     decisionNvs.end();
+    if (n != sizeof(g_ledger)) LOG_ERROR("DECISION", "NVS ledger write failed (%u of %u bytes)",
+                                         (unsigned)n, (unsigned)sizeof(g_ledger));
 }
 
-static float nvsLoadPending()
+static bool ledgerLoad(IrrigationLedger *out)
 {
-    decisionNvs.begin("decision", true);
-    uint32_t bits = decisionNvs.getUInt("pending_l", 0);
+    if (!decisionNvs.begin("decision", true)) return false;      // namespace not created yet
+    size_t n = decisionNvs.getBytes("ledger", out, sizeof(*out));
     decisionNvs.end();
-    float val;
-    memcpy(&val, &bits, 4);
-    // Reject NaN / negative / unreasonably large values from corrupt NVS
-    if (isnan(val) || val < 0.0f || val > 100000.0f) return 0.0f;
-    return val;
+    return (n == sizeof(*out)) && ledger_valid(out);
 }
 
 // =====================================================
@@ -76,10 +86,16 @@ static bool validateFarmProfile(const FarmProfile &p)
 
 static bool validateSensorRanges(const MasterSensorRecord &r)
 {
+    // NaN compares false against every bound, so reject it explicitly: the soil
+    // moisture value drives the whole dose calculation.
+    if (isnan(r.vwc_percent))                              return false;
     if (r.vwc_percent < MIN_VALID_VWC_PERCENT ||
         r.vwc_percent > MAX_VALID_VWC_PERCENT)           return false;
-    if (r.humidity    < MIN_VALID_HUMIDITY_PERCENT ||
-        r.humidity    > MAX_VALID_HUMIDITY_PERCENT)       return false;
+    // Humidity is optional: the BMP280 has none, so it is NaN on current hardware
+    // (VPD is then reported as NaN). Only an actual out-of-range number is a fault.
+    if (!isnan(r.humidity) &&
+        (r.humidity < MIN_VALID_HUMIDITY_PERCENT ||
+         r.humidity > MAX_VALID_HUMIDITY_PERCENT))        return false;
     if (r.air_temp    < MIN_VALID_TEMP_C ||
         r.air_temp    > MAX_VALID_TEMP_C)                 return false;
     // Reject NAN environment data — BMP280 or SEN0575 offline
@@ -133,6 +149,74 @@ static void logDecisionEvent(const IrrigationDecision &d, uint8_t severity, cons
     pushLog(log);
 }
 
+// System-level event (not tied to one decision record) -> SD + cloud logs
+static void logSystemEvent(uint8_t severity, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+static void logSystemEvent(uint8_t severity, const char *fmt, ...)
+{
+    SystemEventLog entry;
+    memset(&entry, 0, sizeof(entry));
+    entry.severity        = severity;
+    entry.timestamp_epoch = current_epoch;
+    entry.timestamp_valid = (current_epoch != 0);
+    entry.boot_time_ms    = (uint32_t)millis();
+    strncpy(entry.source, "DECISION_TASK", sizeof(entry.source) - 1);
+
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(entry.message, sizeof(entry.message), fmt, ap);
+    va_end(ap);
+    pushLog(entry);
+}
+
+// =====================================================
+// Node C feedback -> ledger
+// =====================================================
+static void processFeedback(const NodeCFeedback &feedback)
+{
+    LedgerFeedback outcome = ledger_feedback(&g_ledger, feedback.command_id,
+                                             feedback.delivered_volume_l);
+    if (outcome == LEDGER_FB_DUPLICATE) {
+        LOG_WARN("DECISION", "Duplicate feedback ignored | cmd=%s", feedback.command_id);
+        return;
+    }
+
+    const bool delivered = feedback.delivered_volume_l > 0.0f;
+    const bool faulted   = (feedback.status_flag == IRRIGATION_FAILED ||
+                            feedback.status_flag == IRRIGATION_ABORTED);
+
+    if (outcome == LEDGER_FB_MATCHED) {
+        // A cycle that ended in a fault, or reported "completed" while moving no water
+        // (dead flow meter, empty tank), must not be retried every minute.
+        if (faulted || !delivered) {
+            ledger_start_cooldown(&g_ledger, uptimeSeconds(), FAULT_COOLDOWN_SEC);
+            logSystemEvent(ERR_LEVEL_3_CRITICAL, "Irrigation fault st=0x%02X vol=%.0fL: cooldown %dm",
+                           feedback.status_flag, feedback.delivered_volume_l, FAULT_COOLDOWN_SEC / 60);
+        }
+    } else {
+        LOG_INFO("DECISION", "Feedback for untracked command %s (manual or late) - %.1f L counted",
+                 feedback.command_id, feedback.delivered_volume_l);
+    }
+
+    // Water was added: let the soil absorb it before measuring again.
+    if (delivered) last_irrigation_epoch = current_epoch;
+
+    ledgerSave();
+
+    // Forward to SD /IRRIGATION CSV (P2: fire-and-forget)
+    if (irrigationLogQueue != nullptr) {
+        IrrigationFeedbackLog irrLog;
+        irrLog.timestamp_epoch = current_epoch;
+        irrLog.feedback        = feedback;
+        xQueueSend(irrigationLogQueue, &irrLog, 0);
+    }
+
+    LOG_INFO("DECISION", "Node C ACK (%s): delivered=%.1f L | runtime=%u s | status=0x%02X | "
+             "daily_total=%.1f L",
+             outcome == LEDGER_FB_MATCHED ? "tracked" : "untracked",
+             feedback.delivered_volume_l, feedback.runtime_sec, feedback.status_flag,
+             g_ledger.daily_total_l);
+}
+
 // =====================================================
 // Decision Task
 // =====================================================
@@ -147,14 +231,22 @@ void vDecisionTask(void *pvParameters)
 
     decisionBootToken = esp_random();
 
-    // Restore pending volume from NVS — survives power cut mid-irrigation.
-    // If the pump was running when power was lost, we still know how much
-    // was commanded so we don't over-irrigate on the next boot.
-    pending_volume_l = nvsLoadPending();
-    if (pending_volume_l > 0.0f) {
-        LOG_INFO("DECISION", "NVS: restored pending_volume_l=%.1f L",
-                 pending_volume_l);
+    // Restore the ledger — survives power loss mid-irrigation, so a reboot can
+    // neither reset the daily cap nor forget a command that is still running.
+    if (ledgerLoad(&g_ledger)) {
+        ledger_after_restore(&g_ledger, uptimeSeconds(),
+                             MAX_IRRIGATION_RUNTIME_SEC + INFLIGHT_TIMEOUT_MARGIN_SEC);
+        LOG_INFO("DECISION", "Ledger restored: daily=%.1f L day=%lu in_flight=%u",
+                 g_ledger.daily_total_l, (unsigned long)g_ledger.day_number,
+                 (unsigned)g_ledger.in_flight);
+    } else {
+        ledger_init(&g_ledger);
+        LOG_WARN("DECISION", "No valid ledger in NVS - starting with an empty one.");
     }
+
+    // Largest volume the pump can physically deliver within the runtime limit.
+    // Commanding more only guarantees a partial, time-limited cycle.
+    const float pumpCapL = PUMP_RATED_LPM * ((float)MAX_IRRIGATION_RUNTIME_SEC / 60.0f);
 
     MasterSensorRecord sensorRecord;
     NodeCFeedback      feedback;
@@ -164,33 +256,20 @@ void vDecisionTask(void *pvParameters)
     {
         // ── 1. Process all pending Node C feedback first ──────────────────────
         // feedbackQueue P0: receive every ACK before processing new sensor data
-        // so daily_total_l and pending_volume_l are current when the gate runs.
+        // so the ledger is current when the gates run.
         if (feedbackQueue != nullptr) {
             while (xQueueReceive(feedbackQueue, &feedback, 0) == pdPASS) {
-                // Use delivered volume, but always clamp pending to zero
-                // (covers partial deliveries and fault/zero-volume ACKs)
-                daily_total_l  += feedback.delivered_volume_l;
-                float reduce    = (feedback.delivered_volume_l > 0.0f)
-                                  ? feedback.delivered_volume_l
-                                  : pending_volume_l;  // fault ACK: clear all pending
-                pending_volume_l -= reduce;
-                if (pending_volume_l < 0.0f) pending_volume_l = 0.0f;
-                nvsSavePending(pending_volume_l);  // persist — 0 clears the gate
-                last_irrigation_epoch = current_epoch;
-
-                // Forward to SD /IRRIGATION CSV (P2: fire-and-forget)
-                if (irrigationLogQueue != nullptr) {
-                    IrrigationFeedbackLog irrLog;
-                    irrLog.timestamp_epoch = current_epoch;
-                    irrLog.feedback        = feedback;
-                    xQueueSend(irrigationLogQueue, &irrLog, 0);
-                }
-
-                LOG_INFO("DECISION", "Node C ACK: delivered=%.1f L | runtime=%u s | "
-                         "daily_total=%.1f L | pending=%.1f L",
-                         feedback.delivered_volume_l, feedback.runtime_sec,
-                         daily_total_l, pending_volume_l);
+                processFeedback(feedback);
             }
+        }
+
+        // A command whose feedback never arrives must not block irrigation forever.
+        if (ledger_tick(&g_ledger, uptimeSeconds())) {
+            ledger_start_cooldown(&g_ledger, uptimeSeconds(), FAULT_COOLDOWN_SEC);
+            ledgerSave();
+            logSystemEvent(ERR_LEVEL_3_CRITICAL, "Command feedback lost: cooldown %dm",
+                           FAULT_COOLDOWN_SEC / 60);
+            LOG_ERROR("DECISION", "In-flight command timed out (no feedback) - cooldown started");
         }
 
         // ── 2. Wait for next sensor record (100 ms timeout) ──────────────────
@@ -205,7 +284,7 @@ void vDecisionTask(void *pvParameters)
         // Ping AFTER successfully receiving — proves the loop is iterating
         healthPing(HTASK_DEC);
 
-        // Epoch priority: 1) Node A RTC (most accurate — GPS-synced)
+        // Epoch priority: 1) Node A GPS time (most accurate)
         //                 2) Node B DS3231 (local fallback)
         //                 3) Keep last known epoch (better than 0)
         if (sensorRecord.timestamp_valid != 0) {
@@ -277,14 +356,7 @@ void vDecisionTask(void *pvParameters)
         }
         else {
             // ── 5. Agronomic math ─────────────────────────────────────────────
-            uint32_t current_day = current_epoch / SECONDS_PER_DAY;
-            if (!day_initialized || current_day != last_day_number) {
-                day_initialized = true;
-                last_day_number = current_day;
-                daily_total_l   = 0.0f;
-                LOG_INFO("DECISION", "Day rollover — daily total reset. Day=%lu",
-                         (unsigned long)current_day);
-            }
+            ledger_roll_day(&g_ledger, dayNumberFromEpoch(current_epoch));
 
             float filteredVwc = runMedianFilter(sensorRecord.vwc_percent);
             float fc  = activeProfile.field_capacity_vwc  / 100.0f;
@@ -297,15 +369,31 @@ void vDecisionTask(void *pvParameters)
             decision.raw_mm     = decision.taw_mm * mad;
             decision.deficit_mm = fmaxf(0.0f, (fc - vwc) * activeProfile.root_depth_m * 1000.0f);
 
-            // VPD — requires valid air_temp (already guarded above by validateSensorRanges)
-            float es_kpa  = 0.6108f * expf((17.27f * sensorRecord.air_temp) /
-                                            (sensorRecord.air_temp + 237.3f));
-            decision.vpd_kpa = es_kpa * (1.0f - (sensorRecord.humidity / 100.0f));
+            // VPD needs relative humidity. Without a humidity sensor (current
+            // hardware) it is reported as NaN instead of a fabricated number.
+            // It is informational only: the dose calculation does not use it.
+            if (!isnan(sensorRecord.humidity)) {
+                float es_kpa = 0.6108f * expf((17.27f * sensorRecord.air_temp) /
+                                              (sensorRecord.air_temp + 237.3f));
+                decision.vpd_kpa = es_kpa * (1.0f - (sensorRecord.humidity / 100.0f));
+            } else {
+                decision.vpd_kpa = NAN;
+            }
 
             // ── 6. Operational gates (in priority order) ──────────────────────
+            float availableL = 0.0f;
+            LedgerGate ledgerGate = ledger_gate(&g_ledger, activeProfile.max_daily_l,
+                                                uptimeSeconds(), &availableL);
 
+            // Gate M: operator pressed EMERGENCY STOP — stay stopped until released
+            if (manualStopActive(millis()))
+            {
+                decision.decision_reason = REASON_MANUAL_OVERRIDE;
+                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
+                LOG_WARN("DECISION", "MANUAL STOP latched - automatic irrigation suspended");
+            }
             // Gate A: Rain lock — field already saturated
-            if (sensorRecord.rainfall >= activeProfile.rain_lock_mm &&
+            else if (sensorRecord.rainfall >= activeProfile.rain_lock_mm &&
                 filteredVwc >= activeProfile.field_capacity_vwc)
             {
                 decision.decision_reason = REASON_RAIN_LOCK;
@@ -325,13 +413,27 @@ void vDecisionTask(void *pvParameters)
                 LOG_INFO("DECISION", "STAB DELAY: %lu s remaining",
                          (unsigned long)remaining);
             }
-            // Gate C: Daily volume limit
-            else if ((daily_total_l + pending_volume_l) >= activeProfile.max_daily_l)
+            // Gate C1: A command is already running — never queue a second one
+            else if (ledgerGate == LEDGER_GATE_IN_FLIGHT)
+            {
+                decision.decision_reason = REASON_IN_PROGRESS;
+                decision.status_flag     = IRRIGATION_IN_PROGRESS;   // HMI shows the valve as open
+                LOG_INFO("DECISION", "IN PROGRESS: command %s awaiting feedback", g_ledger.flight_id);
+            }
+            // Gate C2: Back-off after a failed / lost cycle
+            else if (ledgerGate == LEDGER_GATE_COOLDOWN)
+            {
+                decision.decision_reason = REASON_FAULT_COOLDOWN;
+                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
+                LOG_WARN("DECISION", "FAULT COOLDOWN active after a failed irrigation cycle");
+            }
+            // Gate C3: Daily volume limit
+            else if (ledgerGate == LEDGER_GATE_DAILY_LIMIT)
             {
                 decision.decision_reason = REASON_DAILY_LIMIT;
                 decision.status_flag     = IRRIGATION_NOT_REQUIRED;
-                LOG_WARN("DECISION", "DAILY LIMIT: used=%.1f + pending=%.1f >= max=%.1f L",
-                         daily_total_l, pending_volume_l, activeProfile.max_daily_l);
+                LOG_WARN("DECISION", "DAILY LIMIT: used=%.1f >= max=%.1f L",
+                         g_ledger.daily_total_l, activeProfile.max_daily_l);
             }
             // Gate D: Deficit not yet large enough to justify irrigation
             else if (decision.deficit_mm < (decision.raw_mm + ACTIVATION_MARGIN_MM))
@@ -343,12 +445,10 @@ void vDecisionTask(void *pvParameters)
             }
             else {
                 // ── All gates passed — calculate dose and issue command ────────
-                float avail  = activeProfile.max_daily_l -
-                               (daily_total_l + pending_volume_l);
-                float liters = fminf((decision.deficit_mm / eff) *
-                                      activeProfile.field_area_m2,
-                                      activeProfile.max_dose_l);
-                liters = fminf(liters, avail);
+                float liters = fminf((decision.deficit_mm / eff) * activeProfile.field_area_m2,
+                                     activeProfile.max_dose_l);
+                liters = fminf(liters, pumpCapL);      // never ask for more than the pump can deliver
+                liters = fminf(liters, availableL);    // daily budget
 
                 if (liters > 0.0f) {
                     decision.gross_required_l    = liters;
@@ -360,26 +460,35 @@ void vDecisionTask(void *pvParameters)
                     cmd.target_volume_l = liters;
                     cmd.max_runtime_sec = MAX_IRRIGATION_RUNTIME_SEC;
                     cmd.zone_id         = activeProfile.default_zone_id;
+                    // CMD_<boot token>_<time>_<counter>: unique across reboots even with no RTC
                     snprintf(cmd.command_id, sizeof(cmd.command_id),
-                             "CMD_%08lX_%04lX",
-                             (unsigned long)current_epoch,
-                             (unsigned long)(++commandCounter));
+                             "CMD_%04lX_%08lX_%03lX",
+                             (unsigned long)(decisionBootToken & 0xFFFF),
+                             (unsigned long)(current_epoch != 0 ? current_epoch : uptimeSeconds()),
+                             (unsigned long)(++commandCounter & 0xFFF));
 
-                    if (commandQueue != nullptr &&
-                        xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(10)) == pdPASS)
-                    {
-                        pending_volume_l += liters;
-                        nvsSavePending(pending_volume_l);  // persist before LoRa TX
-                        doIrrigate = true;
-                        LOG_INFO("DECISION", "IRRIGATE: %.1f L → cmd=%s | "
-                                 "pending=%.1f L  daily_used=%.1f L",
-                                 liters, cmd.command_id,
-                                 pending_volume_l, daily_total_l);
+                    // Record + persist the command BEFORE it can reach the radio, then queue it.
+                    const uint32_t timeoutS = (uint32_t)cmd.max_runtime_sec + INFLIGHT_TIMEOUT_MARGIN_SEC;
+                    if (ledger_issue(&g_ledger, cmd.command_id, liters, uptimeSeconds(), timeoutS)) {
+                        ledgerSave();
+                        if (commandQueue != nullptr &&
+                            xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(10)) == pdPASS)
+                        {
+                            doIrrigate = true;
+                            LOG_INFO("DECISION", "IRRIGATE: %.1f L → cmd=%s | daily_used=%.1f L",
+                                     liters, cmd.command_id, g_ledger.daily_total_l);
+                        } else {
+                            // commandQueue full — LoRa task is behind. Take the command back.
+                            ledger_cancel(&g_ledger);
+                            ledgerSave();
+                            decision.decision_reason = REASON_INTERNAL_FAULT;
+                            decision.status_flag     = IRRIGATION_FAILED;
+                            LOG_ERROR("DECISION", "commandQueue full — command dropped");
+                        }
                     } else {
-                        // commandQueue full — LoRa task is behind, do not double-count
                         decision.decision_reason = REASON_INTERNAL_FAULT;
                         decision.status_flag     = IRRIGATION_FAILED;
-                        LOG_ERROR("DECISION", "commandQueue full — command dropped");
+                        LOG_ERROR("DECISION", "ledger refused command %s", cmd.command_id);
                     }
                 }
             }

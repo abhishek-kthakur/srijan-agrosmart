@@ -93,4 +93,11 @@
 #define SECONDS_PER_DAY 86400
 #define MAX_IRRIGATION_RUNTIME_SEC 2700
 
+// Irrigation bookkeeping (see irrigation_ledger.h / manual_stop.h)
+#define DAY_ROLLOVER_UTC_OFFSET_SEC 0      // shift the "new day" boundary (IST = 19800 for local midnight)
+#define PUMP_RATED_LPM 4.0f                // MUST equal PUMP_FLOW_RATE_ESTIMATE_LPM in Node C config.h
+#define INFLIGHT_TIMEOUT_MARGIN_SEC 600    // extra wait beyond max runtime before a command is presumed lost
+#define FAULT_COOLDOWN_SEC 1800            // back-off after a failed / aborted / lost irrigation cycle
+#define MANUAL_STOP_HOLD_MIN 120           // auto irrigation stays blocked this long after an operator ESTOP
+
 #endif // CONFIG_H

@@ -25,6 +25,7 @@
 #include "tasks.h"
 #include "health_task.h"
 #include "logger.h"
+#include "manual_stop.h"
 
 extern FarmProfile activeProfile;
 
@@ -37,6 +38,8 @@ static void handlePiLinkCommand(uint8_t cmd)
     switch (cmd) {
 
         case PILINK_CMD_IRRIGATE_NOW: {
+            // The operator explicitly wants water: lift the sticky ESTOP block.
+            manualStopRelease();
             NodeCCommand manualCmd{};
             snprintf(manualCmd.command_id, sizeof(manualCmd.command_id),
                      "CMD_MANUAL_%08lX", (unsigned long)millis());
@@ -63,6 +66,8 @@ static void handlePiLinkCommand(uint8_t cmd)
         }
 
         case PILINK_CMD_EMERGENCY_STOP: {
+            // Latch first: even if the radio is busy, auto irrigation must not restart.
+            manualStopEngage((uint32_t)millis(), (uint32_t)MANUAL_STOP_HOLD_MIN * 60000UL);
             NodeCCommand stopCmd{};
             snprintf(stopCmd.command_id, sizeof(stopCmd.command_id),
                      "CMD_ESTOP_%08lX", (unsigned long)millis());
