@@ -35,7 +35,7 @@
  *  - SD re-init retried every 5 s on failure; task never halts.
  *
  * Hardware
- *  SPI: MOSI=23 MISO=19 SCK=18 CS=13 (pins.h SD_CS_PIN)
+ *  HSPI (dedicated bus): SCK=14 MISO=12 MOSI=13 CS=27 (SD_*_PIN in pins.h)
  */
 
 #include <Arduino.h>
@@ -48,6 +48,7 @@
 #include "pins.h"
 #include "queues.h"
 #include "sync.h"
+#include "sd_bus.h"
 #include "structs.h"
 #include "tasks.h"
 #include "health_task.h"
@@ -58,7 +59,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 static bool     sdAvailable  = false;
 static uint32_t bootMillis   = 0;   // captured once at vSdTask start for nodate filenames
-static SPIClass spiSD(HSPI);        // Dedicated hardware SPI bus for SD Card
+// spiSD (dedicated HSPI bus for the SD card) is defined in AgroSmart_NodeB.ino
+// and declared in sd_bus.h, so setup() and this task share one bus object.
 // ─────────────────────────────────────────────────────────────────────────────
 // sanitize() — replace commas/newlines in free-text fields
 // ─────────────────────────────────────────────────────────────────────────────

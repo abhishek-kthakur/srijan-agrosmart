@@ -8,6 +8,7 @@
 #include "pins.h"
 #include "queues.h"
 #include "sync.h"
+#include "sd_bus.h"
 #include "config_manager.h"
 #include "structs.h"
 #include "tasks.h"
@@ -26,6 +27,8 @@
 // ==========================================
 SemaphoreHandle_t spiMutex   = nullptr;
 SemaphoreHandle_t i2c1Mutex  = nullptr;
+
+SPIClass spiSD(HSPI);   // SD card bus — shared by setup() and vSdTask (see sd_bus.h)
 
 QueueHandle_t sensorQueue       = nullptr;
 QueueHandle_t commandQueue      = nullptr;
@@ -101,8 +104,17 @@ void setup()
     // vDecisionTask without any task-ordering dependency.
     bool profileFromSD = false;
     if (lockSPI(2000)) {
-        if (SD.begin(SD_CS_PIN)) {
+        // The card is wired to the dedicated HSPI bus (pins.h), NOT the default
+        // SPI/VSPI bus used by the LoRa radio. Mount it through spiSD.
+        spiSD.begin(SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
+        if (SD.begin(SD_CS_PIN, spiSD)) {
+            LOG_INFO("SETUP", "SD mounted on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d)",
+                     SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
             profileFromSD = loadProfileFromSD(&activeProfile);
+        } else {
+            LOG_WARN("SETUP", "SD mount failed on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d) — "
+                     "check card and wiring.",
+                     SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
         }
         unlockSPI();
     }
