@@ -2,6 +2,7 @@ from machine import Pin, SPI
 import time
 from ili9341 import ILI9341, color565
 from pilink import PiLink
+from confirm import ConfirmGate
 
 # --- Node B UART link (UART0: GP0 TX, GP1 RX) ---
 link = PiLink(uart_id=0, tx=Pin(0), rx=Pin(1), baud=115200)
@@ -401,6 +402,11 @@ def page_live():
 irrig_btn_y = 0
 stop_btn_y = 0
 
+# IRRIGATE NOW starts the pump: first tap arms, a second tap within this window
+# sends it. EMERGENCY STOP deliberately has no confirmation (one tap, always).
+IRRIGATE_CONFIRM_MS = 4000
+irrigate_gate = ConfirmGate(IRRIGATE_CONFIRM_MS, time.ticks_diff)
+
 
 def page_irrig():
     global irrig_btn_y, stop_btn_y
@@ -442,7 +448,10 @@ def page_irrig():
     y += 64
 
     irrig_btn_y = y
-    btn(x, y, w, 24, "IRRIGATE NOW", C_ACCENT)
+    if irrigate_gate.armed(time.ticks_ms()):
+        btn(x, y, w, 24, "TAP AGAIN TO CONFIRM", C_WARN)
+    else:
+        btn(x, y, w, 24, "IRRIGATE NOW", C_ACCENT)
     y += 28
     stop_btn_y = y
     btn(x, y, w, 24, "EMERGENCY STOP", C_FAULT)
@@ -591,6 +600,7 @@ REDRAW_INTERVAL = 1000  # ms — SYS/status-bar values are time-sensitive
 # correctly without depending on touch working at all. Touch handling below
 # is left fully intact — if touch starts working, it still responds
 # immediately; auto-cycle just keeps moving in the background regardless.
+AUTO_CYCLE_ENABLED = False   # keep OFF in service: moving pages put buttons under a stray touch
 AUTO_CYCLE_MS = 4000
 last_cycle_time = time.ticks_ms()
 
@@ -620,23 +630,30 @@ while True:
             tab = sx // (SW // NP)
             if 0 <= tab < NP and tab != page:
                 page = tab
+                irrigate_gate.cancel()   # leaving the page disarms IRRIGATE NOW
                 redraw()
             last_touch_time = now
             last_redraw_time = now
         elif page == 1:
             if irrig_btn_y <= sy <= irrig_btn_y + 24:
-                print("-> IRRIGATE_NOW sent to Node B")
-                link.irrigate_now()
+                if irrigate_gate.tap(now):
+                    print("-> IRRIGATE_NOW confirmed, sent to Node B")
+                    link.irrigate_now()
+                else:
+                    print("-> IRRIGATE_NOW armed - tap again within %d ms to confirm"
+                          % IRRIGATE_CONFIRM_MS)
                 redraw()
             elif stop_btn_y <= sy <= stop_btn_y + 24:
+                irrigate_gate.cancel()
                 print("-> EMERGENCY_STOP sent to Node B")
                 link.emergency_stop()
                 redraw()
             last_touch_time = now
             last_redraw_time = now
 
-    if time.ticks_diff(now, last_cycle_time) >= AUTO_CYCLE_MS:
+    if AUTO_CYCLE_ENABLED and time.ticks_diff(now, last_cycle_time) >= AUTO_CYCLE_MS:
         page = (page + 1) % NP
+        irrigate_gate.cancel()
         print("Auto-cycle -> page %d (%s)" % (page, tabs[page]))
         redraw()
         last_cycle_time = now
