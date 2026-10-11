@@ -24,6 +24,12 @@ CPP_TESTS = [
     ("nodeA/gps_core",
      ["tests/nodeA/test_gps_core.cpp", "AgroSmart_NodeA/gps_core.cpp"],
      [STUBS, "AgroSmart_NodeA"]),
+    ("nodeB/irrigation_ledger",
+     ["tests/nodeB/test_irrigation_ledger.cpp", "AgroSmart_NodeB/irrigation_ledger.cpp"],
+     [STUBS, "AgroSmart_NodeB"]),
+    ("nodeB/manual_stop",
+     ["tests/nodeB/test_manual_stop.cpp", "AgroSmart_NodeB/manual_stop.cpp"],
+     [STUBS, "AgroSmart_NodeB"]),
 ]
 
 PY_TESTS = [
