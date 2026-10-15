@@ -27,6 +27,8 @@
 // ==========================================
 SemaphoreHandle_t spiMutex   = nullptr;
 SemaphoreHandle_t i2c1Mutex  = nullptr;
+SemaphoreHandle_t i2c0Mutex  = nullptr;
+SemaphoreHandle_t piLinkMutex = nullptr;
 
 SPIClass spiSD(HSPI);   // SD card bus — shared by setup() and vSdTask (see sd_bus.h)
 
@@ -84,7 +86,9 @@ void setup()
     // ── 1. SPI Mutex ─────────────────────────────────────────────────────────
     spiMutex  = xSemaphoreCreateMutex();
     i2c1Mutex = xSemaphoreCreateMutex();
-    if (spiMutex == nullptr || i2c1Mutex == nullptr) {
+    i2c0Mutex = xSemaphoreCreateMutex();
+    piLinkMutex = xSemaphoreCreateMutex();
+    if (spiMutex == nullptr || i2c1Mutex == nullptr || i2c0Mutex == nullptr || piLinkMutex == nullptr) {
         LOG_ERROR("SYSTEM", "CRITICAL: Mutex Init Failed");
         while (1) { delay(1000); }
     }
@@ -95,7 +99,7 @@ void setup()
     // doesn't in DEVELOPMENT_MODE) — this used to be environment_task's job
     // alone, which left Wire1 uninitialized whenever that task was skipped.
     Wire.begin(21, 22);                          // I2C-0: BMP280 + DS3231 RTC
-    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);      // I2C-1: PCA9685 LEDs + SEN0575 rain gauge
+    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);      // I2C-1: PCA9685 LEDs (rain gauge is on UART1)
     LOG_INFO("SETUP", "I2C-0 ready (SDA=21 SCL=22) | I2C-1 ready (SDA=%d SCL=%d)",
              I2C1_SDA_PIN, I2C1_SCL_PIN);
 

@@ -96,12 +96,14 @@ static void logEnvFault(uint8_t severity, const char *message)
 // Public API: getNodeBEpoch()
 // Returns current Unix epoch from DS3231.
 // Returns 0 if RTC never initialised or has lost power.
-// I2C read is fast (<1 ms) — no mutex needed; Wire is not SPI-shared.
+// Takes the I2C-0 mutex: environment_task reads the BMP280 on the same bus.
 // ============================================================
 uint32_t getNodeBEpoch()
 {
     if (!rtcReady) return 0;
+    if (!lockI2C0(50)) return 0;            // bus busy: caller treats 0 as "time unknown"
     DateTime now = rtc.now();
+    unlockI2C0();
     // DS3231 that lost power returns 2000-01-01 00:00:00 (epoch 946684800).
     // Treat any epoch before 2024-01-01 as invalid (RTC not set).
     uint32_t ep = (uint32_t)now.unixtime();
@@ -191,17 +193,22 @@ void vEnvironmentTask(void *pvParameters)
     // 1. DS3231 RTC
     // Used to timestamp logEnvFault entries accurately.
     // --------------------------------------------------------
-    if (!rtc.begin(&Wire)) {
+    lockI2C0(1000);
+    bool rtcFound = rtc.begin(&Wire);
+    unlockI2C0();
+    if (!rtcFound) {
         LOG_WARN("ENV", "DS3231 not found on GPIO 21/22.");
         logEnvFault(ERR_LEVEL_2_OPERATIONAL, "DS3231 init failed");
     } else {
         rtcReady = true;
+        lockI2C0(1000);
         if (rtc.lostPower()) {
             rtc.adjust(DateTime(F(__DATE__), F(__TIME__)));
             LOG_WARN("ENV", "RTC lost power — reset to compile time.");
             logEnvFault(ERR_LEVEL_1_INFO, "RTC power loss: reset to compile time");
         }
         DateTime now = rtc.now();
+        unlockI2C0();
         LOG_INFO("ENV", "DS3231 online. Time: %04d-%02d-%02d %02d:%02d:%02d",
                  now.year(), now.month(), now.day(),
                  now.hour(), now.minute(), now.second());
@@ -210,18 +217,24 @@ void vEnvironmentTask(void *pvParameters)
     // --------------------------------------------------------
     // 2. BMP280 — Temperature + Pressure
     // --------------------------------------------------------
-    if (!bmp.begin(0x76)) {
+    lockI2C0(1000);
+    bool bmpFound = bmp.begin(0x76);
+    unlockI2C0();
+    if (!bmpFound) {
         LOG_WARN("ENV", "BMP280 not found at 0x76 on GPIO 21/22. Try 0x77 if SDO is pulled high.");
         logEnvFault(ERR_LEVEL_2_OPERATIONAL, "BMP280 init failed at 0x76");
     } else {
         bmpReady = true;
+        lockI2C0(1000);
         bmp.setSampling(Adafruit_BMP280::MODE_NORMAL,
                         Adafruit_BMP280::SAMPLING_X2,
                         Adafruit_BMP280::SAMPLING_X16,
                         Adafruit_BMP280::FILTER_X16,
                         Adafruit_BMP280::STANDBY_MS_500);
-        LOG_INFO("ENV", "BMP280 online. Temp: %.2f°C  Pressure: %.2f hPa",
-                 bmp.readTemperature(), bmp.readPressure() / 100.0F);
+        float bootT = bmp.readTemperature();
+        float bootP = bmp.readPressure() / 100.0F;
+        unlockI2C0();
+        LOG_INFO("ENV", "BMP280 online. Temp: %.2f°C  Pressure: %.2f hPa", bootT, bootP);
     }
 
     // --------------------------------------------------------
@@ -258,10 +271,16 @@ void vEnvironmentTask(void *pvParameters)
 
         // -- BMP280 read --
         if (bmpReady) {
-            float t = bmp.readTemperature();
-            float p = bmp.readPressure() / 100.0F;
+            float t = NAN, p = NAN;
+            if (lockI2C0(200)) {
+                t = bmp.readTemperature();
+                p = bmp.readPressure() / 100.0F;
+                unlockI2C0();
+            }
 
-            if (t == 0.0F && p == 0.0F) {
+            if (isnan(t) || isnan(p)) {
+                logEnvFault(ERR_LEVEL_2_OPERATIONAL, "BMP280 read skipped (I2C-0 busy)");
+            } else if (t == 0.0F && p == 0.0F) {
                 // Both zero simultaneously = I2C fault mid-run
                 logEnvFault(ERR_LEVEL_2_OPERATIONAL, "BMP280 read failed (0/0)");
             } else {

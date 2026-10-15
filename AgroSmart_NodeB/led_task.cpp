@@ -269,13 +269,10 @@ static void applyHealthState(const SystemHealthState &h)
     else if (nodeCSeen)   s_pattern[LED_CH_NODE_C] = PAT_DIM;
     else                  s_pattern[LED_CH_NODE_C] = PAT_OFF;
 
-    // CH_IRRIGATION — teal fast blink when a command is pending (pump running)
-    // Inferred from task_alive_mask: DEC task sets pending; we see it via
-    // queue depth proxy. Direct flag: use nodec_status_flag bit if available.
-    // Simple proxy: if Node C is alive AND last feedback hasn't cleared, blink.
-    // More reliable: sdQueue depth > 0 means recent sensor+decision data flowing.
-    // Best approach: check nodec_status_flag bit 0 = pump running (convention).
-    bool pumpRunning = nodeCAlive && (h.nodec_status_flag & 0x01);
+    // CH_IRRIGATION — teal fast blink while Node C reports its pump running.
+    // nodec_status_flag is a NodeCStatus VALUE, not a bit mask: compare for equality.
+    // (A bit test also matched LOW_BATTERY=3 and TIMEOUT=5.)
+    bool pumpRunning = nodeCAlive && (h.nodec_status_flag == NODEC_PUMP_RUNNING);
     s_pattern[LED_CH_IRRIGATION] = pumpRunning ? PAT_BLINK_FAST : PAT_OFF;
 
     // CH_WARNING — amber slow blink for any soft warning

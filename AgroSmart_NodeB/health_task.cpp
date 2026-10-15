@@ -142,6 +142,7 @@ static uint8_t crc8(const uint8_t *data, size_t len)
 // ─────────────────────────────────────────────────────────────
 static void dispatchFrame(uint8_t type, const uint8_t *data, uint16_t len)
 {
+    if (!lockPiLink(100)) return;           // another task is mid-frame: skip, next cycle resends
     Serial2.write(PKT_START);
     Serial2.write(type);
     Serial2.write((uint8_t)(len & 0xFF));
@@ -151,6 +152,7 @@ static void dispatchFrame(uint8_t type, const uint8_t *data, uint16_t len)
 
     Serial2.write(crc8(data, len));
     Serial2.write(PKT_END);
+    unlockPiLink();
 }
 
 static void dispatchHealthPacket()
@@ -245,8 +247,10 @@ static uint8_t buildBusMask(const SystemHealthState &h)
 }
 
 // ─────────────────────────────────────────────────────────────
-// Build global_health_flag — OR of all active fault bits
-// Re-uses the enums.h HEALTH_NODEB_* constants for the MasterSensorRecord flag byte.
+// Build global_health_flag — OR of all active FAULT bits (red LED, "fault" on the HMI).
+// Uses only the enums.h HEALTH_NODEB_* constants, one meaning per bit.
+// Soft conditions (heap warning, battery gate closed, SD nearly full) are NOT faults:
+// they live in their own SystemHealthState fields and show on the amber warning LED.
 // ─────────────────────────────────────────────────────────────
 static uint8_t buildGlobalFlag(const SystemHealthState &h)
 {
@@ -255,8 +259,6 @@ static uint8_t buildGlobalFlag(const SystemHealthState &h)
     if (!h.i2c0_ok)           f |= HEALTH_NODEB_RTC_FAULT;
     if (!h.hspi_sd_ok)        f |= HEALTH_NODEB_SD_FAULT;
     if (h.sd_storage_critical) f |= HEALTH_NODEB_SD_FAULT;
-    if (h.heap_severity >= HEAP_WARN) f |= 0x08;   // internal heap warning bit
-    if (!h.nodec_battery_ok)  f |= 0x40;           // battery gate closed bit
     return f;
 }
 
