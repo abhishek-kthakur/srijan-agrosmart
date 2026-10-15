@@ -163,6 +163,17 @@ void ledger_cancel(IrrigationLedger *l)
     if (l->n_issued > 0) l->n_issued--;
 }
 
+bool ledger_abandon(IrrigationLedger *l, const char *id)
+{
+    if (!l->in_flight || !id || !id_equal(l->flight_id, id)) return false;
+    l->in_flight = 0;
+    l->flight_volume_l = 0.0f;
+    l->flight_deadline_s = 0;
+    memset(l->flight_id, 0, sizeof(l->flight_id));     // NOT remembered (see header)
+    l->n_timeout++;
+    return true;
+}
+
 LedgerFeedback ledger_feedback(IrrigationLedger *l, const char *id, float delivered_l)
 {
     if (seen(l, id)) {

@@ -231,6 +231,23 @@ TEST(cancel_rolls_back_an_issue_that_never_left_the_building)
     CHECK(ledger_issue(&l, "CMD_B", 50.0f, 12, TIMEOUT_S));
 }
 
+TEST(abandon_frees_the_slot_but_late_feedback_still_counts)
+{
+    IrrigationLedger l = fresh();
+    CHECK(ledger_issue(&l, "CMD_A", 60.0f, 10, TIMEOUT_S));
+    CHECK(!ledger_abandon(&l, "CMD_OTHER"));          // not the in-flight command: no change
+    CHECK(l.in_flight);
+    CHECK(ledger_abandon(&l, "CMD_A"));
+    CHECK(!l.in_flight);
+    CHECK_EQ(l.n_timeout, 1);
+    CHECK(!ledger_abandon(&l, "CMD_A"));              // nothing in flight any more
+    // The radio never heard an ACK, but Node C ran the cycle: its feedback must be counted once.
+    CHECK(ledger_feedback(&l, "CMD_A", 55.0f) == LEDGER_FB_UNMATCHED);
+    CHECK_NEAR(l.daily_total_l, 55.0, 1e-3);
+    CHECK(ledger_feedback(&l, "CMD_A", 55.0f) == LEDGER_FB_DUPLICATE);
+    CHECK_NEAR(l.daily_total_l, 55.0, 1e-3);
+}
+
 TEST(persistence_roundtrip_and_corruption_detection)
 {
     IrrigationLedger l = fresh();
@@ -368,6 +385,7 @@ int main()
     RUN(invalid_issue_arguments_are_rejected);
     RUN(long_ids_are_truncated_safely);
     RUN(cancel_rolls_back_an_issue_that_never_left_the_building);
+    RUN(abandon_frees_the_slot_but_late_feedback_still_counts);
     RUN(persistence_roundtrip_and_corruption_detection);
     RUN(after_restore_restarts_deadline_and_clears_cooldown);
     RUN(seen_ring_forgets_only_after_capacity_is_exceeded);

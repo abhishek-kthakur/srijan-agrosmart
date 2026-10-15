@@ -111,6 +111,13 @@ bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l,
 // No-op when nothing is in flight.
 void ledger_cancel(IrrigationLedger *l);
 
+// The radio gave up (no ACK after all retries) on the in-flight command `id`:
+// release the slot now instead of waiting for the loss timeout, but do NOT mark
+// the id as settled - if Node C did run it after all, its late feedback must
+// still be counted. Counts as a timeout. Returns false (no change) if `id` is
+// not the in-flight command.
+bool ledger_abandon(IrrigationLedger *l, const char *id);
+
 LedgerFeedback ledger_feedback(IrrigationLedger *l, const char *id, float delivered_l);
 
 // Call periodically. Returns true when the in-flight command was just declared lost.

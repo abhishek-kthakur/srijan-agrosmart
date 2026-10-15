@@ -28,6 +28,8 @@
 
 #define LORA_ACK_TIMEOUT_MS 5000
 #define MAX_LORA_RETRIES 3
+// Marks a feedback that lora_task made up because no ACK ever came back (never sent on the air).
+#define FEEDBACK_SYNTH_NOACK_RUNTIME 0xFFFF
 
 // ==========================================
 // WiFi & Cloud

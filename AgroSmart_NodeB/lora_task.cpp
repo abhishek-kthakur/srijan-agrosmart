@@ -42,6 +42,7 @@
 #include "tasks.h"
 #include "health_task.h"
 #include "logger.h"
+#include "ack_tracker.h"
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Forward declarations
@@ -50,7 +51,8 @@ static uint16_t crc16Modbus(const uint8_t *data, size_t length);
 static void     handleSensorPacket(const uint8_t *buf, int size);
 static void     handleFeedbackPacket(const uint8_t *buf, int size);
 static void     handleHeartbeatPacket(const uint8_t *buf, int size);
-static bool     transmitCommand(const NodeCCommand &cmd, uint16_t &seqCounter);
+static bool     transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry);
+static void     handleAckPacket(const uint8_t *buf, int size);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CRC-16/Modbus
@@ -262,11 +264,87 @@ static void handleHeartbeatPacket(const uint8_t *buf, int size)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Command delivery tracking (ACK + retry). The tracker only decides WHEN to retry;
+// everything here is non-blocking, so sensor/feedback reception continues while a
+// command is waiting for its ACK.
+// ─────────────────────────────────────────────────────────────────────────────
+static AckTracker g_ackTracker;
+
+// No ACK after every retry: we do not know whether Node C ever received the command.
+// Close the loop for decision_task with a synthetic FAILED feedback (marked by
+// FEEDBACK_SYNTH_NOACK_RUNTIME) so it frees its in-flight slot and starts the fault
+// cool-down. If Node C DID run the cycle, its real feedback is still accounted.
+static void reportCommandUndelivered(const NodeCCommand &cmd)
+{
+    if (cmd.target_volume_l < 0.0f) {
+        LOG_ERROR("LORA", "EMERGENCY STOP not acknowledged after %d attempts - Node C unreachable!",
+                  MAX_LORA_RETRIES + 1);
+        SystemEventLog entry;
+        memset(&entry, 0, sizeof(entry));
+        entry.severity     = ERR_LEVEL_3_CRITICAL;
+        entry.boot_time_ms = (uint32_t)millis();
+        strncpy(entry.source, "LORA_TASK", sizeof(entry.source) - 1);
+        strncpy(entry.message, "Emergency stop NOT acknowledged by Node C", sizeof(entry.message) - 1);
+        pushLog(entry);
+        return;
+    }
+
+    LOG_ERROR("LORA", "No ACK for %s after %d attempts - command presumed undelivered",
+              cmd.command_id, MAX_LORA_RETRIES + 1);
+
+    NodeCFeedback fb;
+    memset(&fb, 0, sizeof(fb));
+    strncpy(fb.command_id, cmd.command_id, sizeof(fb.command_id) - 1);
+    fb.status_flag     = IRRIGATION_FAILED;
+    fb.runtime_sec     = FEEDBACK_SYNTH_NOACK_RUNTIME;
+    fb.battery_voltage = NAN;
+    if (feedbackQueue != nullptr) {
+        xQueueSend(feedbackQueue, &fb, portMAX_DELAY);       // P0: never dropped
+    }
+}
+
+// Node C -> Node B: "got your command, and this is what I did with it".
+static void handleAckPacket(const uint8_t *buf, int size)
+{
+    if (size != (int)sizeof(LoRaAckPacket)) {
+        LOG_WARN("LORA", "REJECTED ack pkt: size %d != %d", size, (int)sizeof(LoRaAckPacket));
+        return;
+    }
+
+    LoRaAckPacket pkt;
+    memcpy(&pkt, buf, sizeof(pkt));
+
+    uint16_t computed = crc16Modbus(buf, sizeof(LoRaAckPacket) - 2);
+    uint16_t received;
+    memcpy(&received, &pkt.crc16, sizeof(uint16_t));
+    if (computed != received) {
+        LOG_WARN("LORA", "REJECTED ack CRC fail");
+        return;
+    }
+
+    switch (tracker_on_ack(&g_ackTracker, pkt.payload.acknowledged_sequence, pkt.payload.status)) {
+        case TRACKER_ACK_ACCEPTED:
+            LOG_INFO("LORA", "Command ACKed by Node C | seq=%u status=0x%02X",
+                     pkt.payload.acknowledged_sequence, pkt.payload.status);
+            break;
+        case TRACKER_ACK_REJECTED_BUSY:
+            LOG_WARN("LORA", "Node C REJECTED command: BUSY (seq=%u)", pkt.payload.acknowledged_sequence);
+            break;
+        case TRACKER_ACK_REJECTED_INVALID:
+            LOG_WARN("LORA", "Node C REJECTED command: INVALID (seq=%u)", pkt.payload.acknowledged_sequence);
+            break;
+        default:
+            LOG_DEBUG("LORA", "Stray ACK ignored (seq=%u)", pkt.payload.acknowledged_sequence);
+            break;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // transmitCommand — Node B → Node C
 // Wraps NodeCCommand in a LoRaCommandPacket, signs with CRC, transmits.
 // Returns true if LoRa.endPacket() reported success.
 // ─────────────────────────────────────────────────────────────────────────────
-static bool transmitCommand(const NodeCCommand &cmd, uint16_t &seqCounter)
+static bool transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry)
 {
     LoRaCommandPacket txPkt;
     memset(&txPkt, 0, sizeof(txPkt));
@@ -277,10 +355,14 @@ static bool transmitCommand(const NodeCCommand &cmd, uint16_t &seqCounter)
     txPkt.header.receiver_id      = NODE_C_ADDRESS;
     txPkt.header.packet_type      = PACKET_IRRIGATION_COMMAND;
     txPkt.header.payload_length   = sizeof(NodeCCommand);
-    // Emergency stop sentinel: target_volume_l == -1 → FLAG_EMERGENCY, no ACK wait
+    // Emergency stop sentinel: target_volume_l < 0 → FLAG_EMERGENCY. Every command,
+    // emergency included, asks for an ACK and is retried until one arrives.
+    // A retry keeps the original sequence id so Node C can tell it is a repeat.
     bool isEmergencyStop = (cmd.target_volume_l < 0.0f);
-    txPkt.header.flags       = isEmergencyStop ? FLAG_EMERGENCY : FLAG_ACK_REQUIRED;
-    txPkt.header.sequence_id = ++seqCounter;
+    txPkt.header.flags       = (uint8_t)(FLAG_ACK_REQUIRED |
+                                         (isEmergencyStop ? FLAG_EMERGENCY : 0) |
+                                         (isRetry ? FLAG_IS_RETRY : 0));
+    txPkt.header.sequence_id = seq;
 
     memcpy(&txPkt.payload, &cmd, sizeof(NodeCCommand));
 
@@ -298,8 +380,8 @@ static bool transmitCommand(const NodeCCommand &cmd, uint16_t &seqCounter)
     unlockSPI();
 
     if (ok) {
-        LOG_INFO("LORA", "Command sent | id=%s | vol=%.1f L | seq=%u",
-                 cmd.command_id, cmd.target_volume_l, seqCounter);
+        LOG_INFO("LORA", "Command %s | id=%s | vol=%.1f L | seq=%u",
+                 isRetry ? "RE-SENT" : "sent", cmd.command_id, cmd.target_volume_l, seq);
     } else {
         LOG_ERROR("LORA", "LoRa.endPacket() failed");
     }
@@ -346,6 +428,7 @@ void vLoraTask(void *pvParameters)
     LOG_INFO("LORA", "Hardware online. Transceiver active.");
 
     uint16_t outboundSeq = 0;
+    tracker_init(&g_ackTracker);
 
     for (;;) {
         healthPing(HTASK_LORA);
@@ -353,10 +436,39 @@ void vLoraTask(void *pvParameters)
         // ── 1. TRANSMIT PHASE: Check commandQueue for outbound irrigation command ──
         // commandQueue P0: non-blocking receive on our side — we consume and send.
         NodeCCommand cmd;
-        if (commandQueue != nullptr &&
-            xQueueReceive(commandQueue, &cmd, 0) == pdPASS)
-        {
-            transmitCommand(cmd, outboundSeq);
+        if (commandQueue != nullptr) {
+            if (!tracker_active(&g_ackTracker)) {
+                if (xQueueReceive(commandQueue, &cmd, 0) == pdPASS) {
+                    uint16_t seq = ++outboundSeq;
+                    transmitCommand(cmd, seq, false);
+                    tracker_start(&g_ackTracker, cmd, seq, millis(), LORA_ACK_TIMEOUT_MS);
+                }
+            } else if (xQueuePeek(commandQueue, &cmd, 0) == pdPASS && cmd.target_volume_l < 0.0f) {
+                // An emergency stop never waits behind a command that is still unacknowledged.
+                xQueueReceive(commandQueue, &cmd, 0);
+                NodeCCommand superseded = g_ackTracker.cmd;
+                LOG_WARN("LORA", "Emergency stop supersedes unacknowledged command %s",
+                         superseded.command_id);
+                reportCommandUndelivered(superseded);
+                uint16_t seq = ++outboundSeq;
+                transmitCommand(cmd, seq, false);
+                tracker_start(&g_ackTracker, cmd, seq, millis(), LORA_ACK_TIMEOUT_MS);
+            }
+        }
+
+        // -- 1b. No ACK yet? Re-send (same sequence id), then give up and report --
+        switch (tracker_tick(&g_ackTracker, millis(), LORA_ACK_TIMEOUT_MS, MAX_LORA_RETRIES)) {
+            case TRACKER_RETRY:
+                LOG_WARN("LORA", "No ACK for %s - retry %u/%d",
+                         g_ackTracker.cmd.command_id, (unsigned)(g_ackTracker.attempts - 1),
+                         MAX_LORA_RETRIES);
+                transmitCommand(g_ackTracker.cmd, g_ackTracker.seq, true);
+                break;
+            case TRACKER_GIVE_UP:
+                reportCommandUndelivered(g_ackTracker.cmd);
+                break;
+            default:
+                break;
         }
 
         // ── 2. RECEIVE PHASE: Parse any incoming packet ───────────────────────────
@@ -397,6 +509,9 @@ void vLoraTask(void *pvParameters)
                             break;
                         case PACKET_HEARTBEAT:
                             handleHeartbeatPacket(rxBuf, bytesRead);
+                            break;
+                        case PACKET_COMMAND_ACK:
+                            handleAckPacket(rxBuf, bytesRead);
                             break;
                         default:
                             LOG_WARN("LORA", "Unknown packet_type=0x%02X, dropped",

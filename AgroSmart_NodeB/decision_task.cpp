@@ -173,6 +173,23 @@ static void logSystemEvent(uint8_t severity, const char *fmt, ...)
 // =====================================================
 static void processFeedback(const NodeCFeedback &feedback)
 {
+    // lora_task made this one up: the command was never acknowledged, so we do not
+    // know whether Node C ran it. Free the in-flight slot and back off, but leave the
+    // id unsettled so a real (late) feedback is still counted.
+    if (feedback.runtime_sec == FEEDBACK_SYNTH_NOACK_RUNTIME &&
+        feedback.status_flag == IRRIGATION_FAILED)
+    {
+        if (ledger_abandon(&g_ledger, feedback.command_id)) {
+            ledger_start_cooldown(&g_ledger, uptimeSeconds(), FAULT_COOLDOWN_SEC);
+            logSystemEvent(ERR_LEVEL_3_CRITICAL, "Command %s never acknowledged by Node C: cooldown %dm",
+                           feedback.command_id, FAULT_COOLDOWN_SEC / 60);
+            ledgerSave();
+        } else {
+            LOG_WARN("DECISION", "Undelivered notice for %s ignored (not in flight)", feedback.command_id);
+        }
+        return;
+    }
+
     LedgerFeedback outcome = ledger_feedback(&g_ledger, feedback.command_id,
                                              feedback.delivered_volume_l);
     if (outcome == LEDGER_FB_DUPLICATE) {
