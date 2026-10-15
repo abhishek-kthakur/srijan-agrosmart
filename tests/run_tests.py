@@ -27,6 +27,13 @@ CPP_TESTS = [
     ("nodeB/irrigation_ledger",
      ["tests/nodeB/test_irrigation_ledger.cpp", "AgroSmart_NodeB/irrigation_ledger.cpp"],
      [STUBS, "AgroSmart_NodeB"]),
+    ("srijan/aes_gcm",
+     ["tests/srijan/test_aes_gcm.cpp", "libraries/SRIJAN_Security/src/srijan_aes_gcm.cpp"],
+     [STUBS, "tests/srijan", "libraries/SRIJAN_Security/src"], ["-DSRIJAN_WITH_SOFT_AES=1"]),
+    ("srijan/core",
+     ["tests/srijan/test_srijan_core.cpp", "libraries/SRIJAN_Security/src/srijan.cpp",
+      "libraries/SRIJAN_Security/src/srijan_aes_gcm.cpp"],
+     [STUBS, "libraries/SRIJAN_Security/src"], ["-DSRIJAN_WITH_SOFT_AES=1"]),
     ("nodeB/ack_tracker",
      ["tests/nodeB/test_ack_tracker.cpp", "AgroSmart_NodeB/ack_tracker.cpp"],
      [STUBS, "AgroSmart_NodeB"]),
@@ -45,10 +52,10 @@ PY_TESTS = [
 CXX = os.environ.get("CXX", "g++")
 
 
-def run_cpp(name, sources, includes):
+def run_cpp(name, sources, includes, flags=()):
     os.makedirs(BUILD, exist_ok=True)
     exe = os.path.join(BUILD, name.replace("/", "_") + (".exe" if os.name == "nt" else ""))
-    cmd = [CXX, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-O1", "-g"]
+    cmd = [CXX, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-O1", "-g"] + list(flags)
     for inc in includes:
         cmd += ["-I", os.path.join(ROOT, inc)]
     cmd += [os.path.join(ROOT, s) for s in sources] + ["-o", exe]
@@ -75,11 +82,13 @@ def main():
     pattern = sys.argv[1] if len(sys.argv) > 1 else ""
     failed = []
     ran = 0
-    for name, sources, includes in CPP_TESTS:
+    for entry in CPP_TESTS:
+        name, sources, includes = entry[0], entry[1], entry[2]
+        flags = entry[3] if len(entry) > 3 else []
         if pattern in name:
             print("=== %s" % name)
             ran += 1
-            if not run_cpp(name, sources, includes):
+            if not run_cpp(name, sources, includes, flags):
                 failed.append(name)
     for path in PY_TESTS:
         if pattern in path:
