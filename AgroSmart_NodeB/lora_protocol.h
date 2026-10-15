@@ -1,6 +1,7 @@
 #ifndef LORA_PROTOCOL_H
 #define LORA_PROTOCOL_H
 
+#include <stdint.h>
 #include "enums.h"
 #include "structs.h"
 
