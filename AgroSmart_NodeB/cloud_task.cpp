@@ -6,7 +6,8 @@
  *   1. FK ORDER  — sensor_records POSTed and confirmed before irrigation_decisions.
  *   2. NON-BLOCK — WiFi loss triggers reconnect + vTaskDelay, never a spin-loop.
  *   3. MEMORY    — All JSON serialised into stack char[] buffers, never heap String.
- *   4. RETRY     — Payload stays on cloudQueue until HTTP 2xx/409 confirmed.
+ *   4. RETRY     — Payload stays on cloudQueue until HTTP 2xx/409 confirmed, or until the
+ *                  server rejects it permanently (400/404/422...; see cloud_http.h).
  *   5. IDEMPOTENT— Prefer: resolution=ignore-duplicates handles network retries.
  *   6. LOG DRAIN — Capped at LOG_DRAIN_PER_CYCLE entries per loop so cloudQueue
  *                  is never starved by a burst of system events.
@@ -19,6 +20,7 @@
 #include "queues.h"
 #include "config_manager.h"
 #include "health_task.h"
+#include "cloud_http.h"
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -56,6 +58,13 @@
 #define EP_IRRIGATION_DECISIONS "irrigation_decisions"
 #define EP_SYSTEM_LOGS          "system_logs"
 
+// Name of the irrigation_decisions column that holds gross_required_l. The repo schema
+// notes say "gross_required_l" but this firmware has always sent "gross_required_1";
+// verify against the live table and override in config.h if it differs.
+#ifndef CLOUD_COL_GROSS_REQUIRED
+#define CLOUD_COL_GROSS_REQUIRED  "gross_required_1"
+#endif
+
 // Shared WiFi state — health_task reads this to avoid calling WiFi.status()
 // from a different context while cloud_task may be inside WiFi.begin().
 volatile bool g_wifiConnected = false;
@@ -65,9 +74,9 @@ volatile bool g_wifiConnected = false;
 // ─────────────────────────────────────────────────────────────────────────────
 static bool ensureWiFi(void);
 static int  postJson(const char* endpoint, const char* body);
-static bool uploadSensorRecord(const MasterSensorRecord& rec);
-static bool uploadIrrigationDecision(const IrrigationDecision& dec);
-static bool uploadSystemLog(const SystemEventLog& log);
+static CloudVerdict uploadSensorRecord(const MasterSensorRecord& rec);
+static CloudVerdict uploadIrrigationDecision(const IrrigationDecision& dec);
+static CloudVerdict uploadSystemLog(const SystemEventLog& log);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // vCloudTask
@@ -113,7 +122,7 @@ void vCloudTask(void* pvParameters) {
                    logQueue != nullptr &&
                    xQueueReceive(logQueue, &logEntry, 0) == pdTRUE)
             {
-                if (!uploadSystemLog(logEntry)) {
+                if (uploadSystemLog(logEntry) != CLOUD_DONE) {
                     LOG_WARN("CLOUD", "system_log POST failed (discarded).");
                 }
                 drained++;
@@ -127,28 +136,31 @@ void vCloudTask(void* pvParameters) {
                 xQueuePeek(cloudQueue, &payload, 0) == pdTRUE)
             {
                 // 3a. POST sensor_records first (FK anchor row)
-                bool sensorOk = uploadSensorRecord(payload.sensorRecord);
+                CloudVerdict sensorV = uploadSensorRecord(payload.sensorRecord);
+                CloudVerdict finalV  = sensorV;
 
-                if (!sensorOk) {
-                    LOG_ERROR("CLOUD", "sensor_records FAILED (id=%s) — retrying next cycle.", payload.sensorRecord.record_id);
-                } else {
-
+                if (sensorV == CLOUD_RETRY) {
+                    LOG_ERROR("CLOUD", "sensor_records FAILED (id=%s) - retrying next cycle.", payload.sensorRecord.record_id);
+                } else if (sensorV == CLOUD_DROP) {
+                    // Rejected for good: its decision row would violate the FK anyway.
+                    LOG_ERROR("CLOUD", "sensor_records REJECTED by server (id=%s) - payload dropped.", payload.sensorRecord.record_id);
+                } else if (payload.hasDecision) {
                     // 3b. POST irrigation_decisions only after sensor confirmed
-                    bool decisionOk = true;
-                    if (payload.hasDecision) {
-                        decisionOk = uploadIrrigationDecision(payload.decision);
-                        if (!decisionOk) {
-                            LOG_ERROR("CLOUD", "irrigation_decisions FAILED (id=%s) — retrying.", payload.decision.decision_id);
-                        }
+                    finalV = uploadIrrigationDecision(payload.decision);
+                    if (finalV == CLOUD_RETRY) {
+                        LOG_ERROR("CLOUD", "irrigation_decisions FAILED (id=%s) - retrying.", payload.decision.decision_id);
+                    } else if (finalV == CLOUD_DROP) {
+                        LOG_ERROR("CLOUD", "irrigation_decisions REJECTED by server (id=%s) - payload dropped.", payload.decision.decision_id);
                     }
+                }
 
-                    if (decisionOk) {
-                        // Both confirmed — dequeue and verify the slot was consumed
-                        if (xQueueReceive(cloudQueue, &payload, 0) != pdTRUE) {
-                            LOG_ERROR("CLOUD", "cloudQueue dequeue unexpectedly failed.");
-                        } else {
-                            LOG_INFO("CLOUD", "Payload uploaded and dequeued.");
-                        }
+                if (finalV != CLOUD_RETRY) {
+                    // Stored, or permanently rejected: either way it must leave the queue so
+                    // one bad record cannot block everything behind it.
+                    if (xQueueReceive(cloudQueue, &payload, 0) != pdTRUE) {
+                        LOG_ERROR("CLOUD", "cloudQueue dequeue unexpectedly failed.");
+                    } else if (finalV == CLOUD_DONE) {
+                        LOG_INFO("CLOUD", "Payload uploaded and dequeued.");
                     }
                 }
             }
@@ -222,7 +234,7 @@ static int postJson(const char* endpoint, const char* body) {
 // float precision headroom — well within the 1024-byte pool.
 // char body[1024]: serializeJson return value checked for truncation.
 // ─────────────────────────────────────────────────────────────────────────────
-static bool uploadSensorRecord(const MasterSensorRecord& rec) {
+static CloudVerdict uploadSensorRecord(const MasterSensorRecord& rec) {
     StaticJsonDocument<1024> doc;
 
     doc["record_id"]       = rec.record_id;
@@ -254,15 +266,14 @@ static bool uploadSensorRecord(const MasterSensorRecord& rec) {
         LOG_WARN("CLOUD", "sensor body truncated — increase body[] size.");
     }
 
-    int code = postJson(EP_SENSOR_RECORDS, body);
-    return (code == 201 || code == 200 || code == 409);
+    return cloud_classify(postJson(EP_SENSOR_RECORDS, body));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // uploadIrrigationDecision
 // StaticJsonDocument<768>: 16 fields — comfortable within 768-byte pool.
 // ─────────────────────────────────────────────────────────────────────────────
-static bool uploadIrrigationDecision(const IrrigationDecision& dec) {
+static CloudVerdict uploadIrrigationDecision(const IrrigationDecision& dec) {
     StaticJsonDocument<768> doc;
 
     doc["decision_id"]         = dec.decision_id;
@@ -276,7 +287,7 @@ static bool uploadIrrigationDecision(const IrrigationDecision& dec) {
     doc["taw_mm"]              = dec.taw_mm;
     doc["raw_mm"]              = dec.raw_mm;
     doc["deficit_mm"]          = dec.deficit_mm;
-    doc["gross_required_1"]    = dec.gross_required_l;  // column is _1 (one), not _l (L)
+    doc[CLOUD_COL_GROSS_REQUIRED] = dec.gross_required_l;  // see CLOUD_COL_GROSS_REQUIRED
     doc["vpd_kpa"]             = dec.vpd_kpa;
     doc["irrigation_required"] = (bool)dec.irrigation_required;
     doc["decision_reason"]     = dec.decision_reason;
@@ -288,8 +299,7 @@ static bool uploadIrrigationDecision(const IrrigationDecision& dec) {
         LOG_WARN("CLOUD", "decision body truncated — increase body[] size.");
     }
 
-    int code = postJson(EP_IRRIGATION_DECISIONS, body);
-    return (code == 201 || code == 200 || code == 409);
+    return cloud_classify(postJson(EP_IRRIGATION_DECISIONS, body));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -297,7 +307,7 @@ static bool uploadIrrigationDecision(const IrrigationDecision& dec) {
 // farm_id and node_id included so NOT NULL constraints are satisfied.
 // 409 accepted as success: duplicate timestamp rows are harmless.
 // ─────────────────────────────────────────────────────────────────────────────
-static bool uploadSystemLog(const SystemEventLog& log) {
+static CloudVerdict uploadSystemLog(const SystemEventLog& log) {
     StaticJsonDocument<384> doc;
 
     doc["farm_id"]         = "FARM_001";
@@ -315,6 +325,5 @@ static bool uploadSystemLog(const SystemEventLog& log) {
         LOG_WARN("CLOUD", "system_log body truncated — increase body[] size.");
     }
 
-    int code = postJson(EP_SYSTEM_LOGS, body);
-    return (code == 201 || code == 200 || code == 409);
+    return cloud_classify(postJson(EP_SYSTEM_LOGS, body));
 }
