@@ -56,7 +56,7 @@ struct Node {
 
     bool boot(const uint8_t *key_ab, const uint8_t *key_bc)
     {
-        bool ok = srijan_init(&ctx, id, &SOFT, &store);
+        bool ok = srijan_init(&ctx, id, &SOFT, &store, 0);
         if (key_ab) srijan_set_key(&ctx, SRIJAN_LINK_A_B, key_ab);
         if (key_bc) srijan_set_key(&ctx, SRIJAN_LINK_B_C, key_bc);
         return ok;
@@ -304,6 +304,31 @@ TEST(replay_of_the_same_frame_is_rejected_and_gaps_are_fine)
     CHECK_EQ(b.ctx.stats.rejected_replay, 2);
 }
 
+TEST(a_replayed_frame_reports_its_genuine_header_so_an_ack_can_be_resent)
+{
+    init_keys();
+    Node b(SRIJAN_NODE_B), c(SRIJAN_NODE_C);
+    b.boot(KEY_AB, KEY_BC); c.boot(NULL, KEY_BC);
+    auto cmd = bytes_of(31, 1);
+    Frame f;
+    SrijanMessage m;
+    send(b, SRIJAN_TYPE_COMMAND, 0x01, SRIJAN_NODE_C, cmd.data(), cmd.size(), &f);
+    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_OK);
+    uint32_t seq = m.seq;
+    memset(&m, 0, sizeof m);
+    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_REPLAY);       // the retransmission
+    CHECK_EQ(m.seq, seq);
+    CHECK_EQ(m.type, SRIJAN_TYPE_COMMAND);
+    CHECK_EQ(m.sender, SRIJAN_NODE_B);
+    CHECK_EQ(m.length, 0);                                               // never releases the payload again
+    // A forged frame must NOT get this treatment: nothing is reported for an AUTH failure.
+    Frame t = f;
+    t.b[20] ^= 0x40;
+    memset(&m, 0, sizeof m);
+    CHECK(srijan_open(&c.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
+    CHECK_EQ(m.seq, 0);
+}
+
 TEST(boot_counter_increments_persistently_and_nonces_never_repeat)
 {
     init_keys();
@@ -410,6 +435,29 @@ TEST(flash_failure_on_a_command_fails_closed_but_never_blocks_an_emergency_stop)
     CHECK(m.flags & SRIJAN_FLAG_EMERGENCY);
 }
 
+TEST(an_emergency_stop_never_waits_for_a_flash_write_but_is_still_not_replayable)
+{
+    init_keys();
+    Node b(SRIJAN_NODE_B), c(SRIJAN_NODE_C);
+    b.boot(KEY_AB, KEY_BC);
+    c.boot(NULL, KEY_BC);
+    auto cmd = bytes_of(31, 1);
+    Frame first, stop;
+    SrijanMessage m;
+    send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &first);
+    CHECK(srijan_open(&c.ctx, first.b, first.n, &m) == SRIJAN_OK);       // ordinary command: persisted
+    int saves_before = c.flash.saves;
+    send(b, SRIJAN_TYPE_COMMAND, SRIJAN_FLAG_EMERGENCY, SRIJAN_NODE_C, cmd.data(), 4, &stop);
+    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_OK);
+    CHECK_EQ(c.flash.saves, saves_before);                               // no flash write on the stop path
+    CHECK(m.flags & SRIJAN_FLAG_EMERGENCY);
+    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_ERR_REPLAY); // still not replayable in this boot
+    Frame next;
+    send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &next);
+    CHECK(srijan_open(&c.ctx, next.b, next.n, &m) == SRIJAN_OK);         // the next command makes the floor durable
+    CHECK(c.flash.saves > saves_before);
+}
+
 TEST(unreadable_flash_rejects_commands_from_a_new_peer_but_not_emergencies)
 {
     init_keys();
@@ -431,10 +479,12 @@ TEST(a_node_that_cannot_persist_its_boot_counter_refuses_to_send)
     init_keys();
     Node a(SRIJAN_NODE_A);
     a.flash.fail_save = true;
-    CHECK(!a.boot(KEY_AB, NULL));
-    CHECK(a.ctx.state == SRIJAN_STATE_FAULT);
+    CHECK(a.boot(KEY_AB, NULL));                                // init only reads; it can still start
     auto p = bytes_of(10, 1);
     Frame f;
+    CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);   // first seal needs the save
+    CHECK(a.ctx.state == SRIJAN_STATE_FAULT);
+    a.flash.fail_save = false;                                  // even if flash recovers, this boot stays silent
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);
 
     Node a2(SRIJAN_NODE_A);
@@ -445,6 +495,60 @@ TEST(a_node_that_cannot_persist_its_boot_counter_refuses_to_send)
     Node a3(SRIJAN_NODE_A);
     a3.flash.data["boot"] = 0xFFFFFFFEull;                      // counter exhausted
     CHECK(!a3.boot(KEY_AB, NULL));
+}
+
+TEST(brownout_reboot_loops_cost_no_flash_writes_until_the_first_transmission)
+{
+    init_keys();
+    Node a(SRIJAN_NODE_A);
+    a.flash.data["boot"] = 41;
+    for (int i = 0; i < 1000; i++) CHECK(a.boot(KEY_AB, NULL));  // 1000 resets before any packet
+    CHECK_EQ(a.flash.saves, 0);
+    CHECK_EQ(a.flash.data["boot"], 41);                         // stored counter untouched
+    auto p = bytes_of(10, 1);
+    Frame f;
+    CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_OK);
+    CHECK_EQ(a.flash.saves, 1);                                 // exactly one write, before the first frame
+    CHECK_EQ(a.flash.data["boot"], 42);
+    for (int i = 0; i < 50; i++) send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f);
+    CHECK_EQ(a.flash.saves, 1);                                 // later frames never touch flash
+    CHECK_EQ(a.ctx.boot_id, 42);
+}
+
+TEST(an_erased_node_starts_from_a_random_counter_not_from_one)
+{
+    init_keys();
+    auto start_with = [](uint32_t seed) {
+        SrijanContext ctx;
+        FakeStore flash;                                        // empty = brand new or erased
+        SrijanStore st = as_store(&flash);
+        CHECK(srijan_init(&ctx, SRIJAN_NODE_A, &SOFT, &st, seed));
+        return ctx.boot_id;
+    };
+    CHECK_EQ(start_with(0), 1);                                 // seed 0 is allowed (deterministic tests)
+    CHECK(start_with(0x12345678u) == 0x12345679u);
+    CHECK(start_with(0xFFFFFFFFu) == 0x80000000u);              // masked to 31 bits, +1
+    CHECK(start_with(0x80000000u) == 1);                        // top bit dropped
+    for (uint32_t seed = 1; seed < 100000; seed += 997) {       // always leaves a huge headroom
+        uint32_t b = start_with(seed * 40009u);
+        CHECK(b >= 1 && b <= 0x80000000u);
+    }
+    // A store that HAS a counter ignores the seed.
+    SrijanContext ctx;
+    FakeStore flash;
+    flash.data["boot"] = 99;
+    SrijanStore st = as_store(&flash);
+    CHECK(srijan_init(&ctx, SRIJAN_NODE_A, &SOFT, &st, 0xDEADBEEFu));
+    CHECK_EQ(ctx.boot_id, 100);
+}
+
+TEST(secure_zero_clears_memory)
+{
+    uint8_t buf[64];
+    memset(buf, 0xA5, sizeof buf);
+    srijan_secure_zero(buf, sizeof buf);
+    for (size_t i = 0; i < sizeof buf; i++) CHECK_EQ(buf[i], 0);
+    srijan_secure_zero(buf, 0);                                 // zero length is harmless
 }
 
 TEST(sequence_exhaustion_is_refused_not_wrapped)
@@ -541,6 +645,22 @@ TEST(random_garbage_and_mutated_frames_are_never_accepted_and_never_crash)
     CHECK_EQ(b.ctx.stats.accepted, 0);
 }
 
+TEST(the_all_zero_placeholder_key_is_refused)
+{
+    SrijanContext ctx;
+    FakeStore flash;
+    SrijanStore st = as_store(&flash);
+    CHECK(srijan_init(&ctx, SRIJAN_NODE_A, &SOFT, &st, 0));
+    uint8_t zero[16] = {0};
+    CHECK(!srijan_set_key(&ctx, SRIJAN_LINK_A_B, zero));
+    auto p = bytes_of(10, 1);
+    Frame f;
+    SrijanResult r = srijan_seal(&ctx, 1, 0, SRIJAN_NODE_B, p.data(), p.size(), f.b, sizeof f.b, &f.n);
+    CHECK(r == SRIJAN_ERR_NO_KEY);                              // cannot seal with an unprovisioned link
+    init_keys();
+    CHECK(srijan_set_key(&ctx, SRIJAN_LINK_A_B, KEY_AB));
+}
+
 TEST(result_names_exist_for_logging)
 {
     CHECK(strcmp(srijan_result_name(SRIJAN_OK), "OK") == 0);
@@ -560,19 +680,25 @@ int main()
     RUN(frames_for_other_nodes_are_ignored_quietly);
     RUN(a_frame_cannot_be_reflected_back_or_cross_direction);
     RUN(replay_of_the_same_frame_is_rejected_and_gaps_are_fine);
+    RUN(a_replayed_frame_reports_its_genuine_header_so_an_ack_can_be_resent);
     RUN(boot_counter_increments_persistently_and_nonces_never_repeat);
     RUN(reboot_without_a_clock_still_gives_fresh_nonces);
     RUN(newer_sender_boot_invalidates_all_older_frames);
     RUN(command_replay_is_rejected_even_after_the_receiver_reboots);
     RUN(old_boot_frames_stay_dead_after_receiver_reboot_even_for_sensor_data);
     RUN(flash_failure_on_a_command_fails_closed_but_never_blocks_an_emergency_stop);
+    RUN(an_emergency_stop_never_waits_for_a_flash_write_but_is_still_not_replayable);
     RUN(unreadable_flash_rejects_commands_from_a_new_peer_but_not_emergencies);
     RUN(a_node_that_cannot_persist_its_boot_counter_refuses_to_send);
+    RUN(brownout_reboot_loops_cost_no_flash_writes_until_the_first_transmission);
+    RUN(an_erased_node_starts_from_a_random_counter_not_from_one);
+    RUN(secure_zero_clears_memory);
     RUN(sequence_exhaustion_is_refused_not_wrapped);
     RUN(small_output_buffer_and_bad_arguments_are_handled);
     RUN(malformed_frames_are_rejected_without_touching_state);
     RUN(senders_are_tracked_independently);
     RUN(random_garbage_and_mutated_frames_are_never_accepted_and_never_crash);
+    RUN(the_all_zero_placeholder_key_is_refused);
     RUN(result_names_exist_for_logging);
     return TEST_SUMMARY();
 }

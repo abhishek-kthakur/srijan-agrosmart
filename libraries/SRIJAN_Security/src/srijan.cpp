@@ -47,6 +47,12 @@ static void floor_key(char out[5], uint8_t sender)
     out[4] = '\0';
 }
 
+void srijan_secure_zero(void *ptr, size_t len)
+{
+    volatile uint8_t *p = (volatile uint8_t *)ptr;
+    while (len--) *p++ = 0;
+}
+
 static bool is_persisted_type(uint8_t type)
 {
     return type == SRIJAN_TYPE_COMMAND || type == SRIJAN_TYPE_COMPLETE;
@@ -64,7 +70,7 @@ int srijan_resolve_link(uint8_t sender, uint8_t receiver)
 }
 
 bool srijan_init(SrijanContext *ctx, uint8_t node_id,
-                 const SrijanCrypto *crypto, const SrijanStore *store)
+                 const SrijanCrypto *crypto, const SrijanStore *store, uint32_t fresh_seed)
 {
     memset(ctx, 0, sizeof(*ctx));
     ctx->node_id = node_id;
@@ -79,23 +85,25 @@ bool srijan_init(SrijanContext *ctx, uint8_t node_id,
     uint64_t last = 0;
     SrijanStoreResult r = store->load(store->user, "boot", &last);
     if (r == SRIJAN_STORE_ERROR) return false;        // unreadable counter: cannot prove nonce uniqueness
-    if (r == SRIJAN_STORE_NOT_FOUND) last = 0;        // first boot ever
+    if (r == SRIJAN_STORE_NOT_FOUND) last = fresh_seed & 0x7FFFFFFFu;   // new or erased node
     if (last >= 0xFFFFFFFEULL) return false;          // counter exhausted: needs re-provisioning
 
-    uint32_t boot = (uint32_t)last + 1;
-    if (!store->save(store->user, "boot", boot)) return false;   // must be durable BEFORE we send
-
-    ctx->boot_id = boot;
+    ctx->boot_id = (uint32_t)last + 1;                // made durable by the first seal
+    ctx->boot_persisted = 0;
     ctx->next_seq = 1;
     ctx->state = SRIJAN_STATE_READY;
     return true;
 }
 
-void srijan_set_key(SrijanContext *ctx, SrijanLink link, const uint8_t key[SRIJAN_KEY_LEN])
+bool srijan_set_key(SrijanContext *ctx, SrijanLink link, const uint8_t key[SRIJAN_KEY_LEN])
 {
-    if ((int)link < 0 || (int)link >= SRIJAN_LINK_COUNT) return;
+    if ((int)link < 0 || (int)link >= SRIJAN_LINK_COUNT || !key) return false;
+    uint8_t any = 0;
+    for (int i = 0; i < SRIJAN_KEY_LEN; i++) any |= key[i];
+    if (any == 0) return false;                       // unprovisioned placeholder
     memcpy(ctx->keys[link], key, SRIJAN_KEY_LEN);
     ctx->key_set[link] = 1;
+    return true;
 }
 
 SrijanResult srijan_seal(SrijanContext *ctx, uint8_t type, uint8_t flags, uint8_t receiver,
@@ -110,6 +118,17 @@ SrijanResult srijan_seal(SrijanContext *ctx, uint8_t type, uint8_t flags, uint8_
     int link = srijan_resolve_link(ctx->node_id, receiver);
     if (link < 0 || !ctx->key_set[link]) return SRIJAN_ERR_NO_KEY;
     if (ctx->next_seq == 0xFFFFFFFFu) return SRIJAN_ERR_SEQ_EXHAUSTED;
+
+    // The boot counter must be durable BEFORE the first frame of this boot leaves the node.
+    // Doing it here (not in init) means a node that resets before it ever transmits costs no
+    // flash write. If it cannot be saved, a later reboot could reuse this boot_id: refuse.
+    if (!ctx->boot_persisted) {
+        if (!ctx->store->save(ctx->store->user, "boot", ctx->boot_id)) {
+            ctx->state = SRIJAN_STATE_FAULT;
+            return SRIJAN_ERR_STATE;
+        }
+        ctx->boot_persisted = 1;
+    }
 
     uint32_t seq = ctx->next_seq;
 
@@ -197,6 +216,7 @@ SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_
     // 4. Replay: (boot, seq) must be strictly newer than the last accepted pair.
     SrijanPeer *peer = find_peer(ctx, sender);
     if (!peer) {                                       // cannot track this sender: refuse
+        srijan_secure_zero(plain, sizeof(plain));
         ctx->stats.rejected_no_key++;
         return SRIJAN_ERR_NO_KEY;
     }
@@ -209,6 +229,7 @@ SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_
         uint64_t stored = 0;
         SrijanStoreResult r = ctx->store->load(ctx->store->user, key, &stored);
         if (r == SRIJAN_STORE_ERROR && persisted && !emergency) {
+            srijan_secure_zero(plain, sizeof(plain));
             ctx->stats.rejected_store++;               // cannot prove the command is fresh
             return SRIJAN_ERR_STORE;
         }
@@ -220,7 +241,18 @@ SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_
     }
     const bool newer = (boot > peer->boot) || (boot == peer->boot && seq > peer->seq);
     if (!newer) {
+        srijan_secure_zero(plain, sizeof(plain));      // authentic plaintext must not linger on the stack
         ctx->stats.rejected_replay++;
+        // The tag verified, so these header fields are genuine. Reporting them lets a caller
+        // recognise an exact retransmission of the last command (its ACK was probably lost)
+        // and re-send the ACK, without ever acting on the command twice. No payload is released.
+        msg->type = type;
+        msg->flags = flags;
+        msg->sender = sender;
+        msg->receiver = receiver;
+        msg->boot_id = boot;
+        msg->seq = seq;
+        msg->length = 0;
         return SRIJAN_ERR_REPLAY;
     }
 
@@ -229,12 +261,16 @@ SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_
     //    the replay window. Every other type persists only when the sender's boot_id advances
     //    (a handful of writes per sender restart): after a receiver reboot, frames from an
     //    older sender boot are still rejected.
-    if (persisted || boot > peer->boot) {
+    //    An emergency-flagged frame is the exception: replaying a stop only stops the pump, and
+    //    a flash write (up to tens of ms) must not delay it. Its floor is kept in RAM and is
+    //    made durable by the next ordinary command.
+    if ((persisted && !emergency) || boot > peer->boot) {
         char key[5];
         floor_key(key, sender);
         uint64_t packed = ((uint64_t)boot << 32) | seq;
         bool ok = ctx->store->save(ctx->store->user, key, packed);
         if (!ok && persisted && !emergency) {
+            srijan_secure_zero(plain, sizeof(plain));
             ctx->stats.rejected_store++;
             return SRIJAN_ERR_STORE;
         }
@@ -252,7 +288,7 @@ SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_
     msg->seq = seq;
     msg->length = length;
     memcpy(msg->payload, plain, length);
-    memset(plain, 0, sizeof(plain));
+    srijan_secure_zero(plain, sizeof(plain));
     return SRIJAN_OK;
 }
 

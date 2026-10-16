@@ -37,15 +37,35 @@ frame from the sender's current boot is still possible right after a receiver re
 that is accepted because the worst case is one stale soil reading, and the decision
 engine already rejects stale or implausible data.
 
-**Emergency stop always works.** An authenticated frame with the emergency flag is
-accepted even if flash cannot be read or written. Failing to stop a pump is the wrong
-way to fail.
+**Emergency stop always works, and fast.** An authenticated frame with the emergency flag is
+accepted even if flash cannot be read or written, and it skips the write-ahead flash write
+entirely so the pump stops without waiting for flash. Failing to stop a pump, or stopping it
+late, is the wrong way to fail. (Replaying a stop only stops the pump, so its replay floor can
+live in RAM until the next ordinary command makes it durable.)
 
 **Fail-closed everywhere else.** If flash is unreadable or unwritable a command is
 rejected (the pump stays off) and a node whose boot counter is not durable stays silent.
 
 **Pico link left out.** MicroPython has no AES-GCM, and that link is a short wire
 inside the enclosure. It keeps the existing confirmation gate.
+
+## Known limitation: jam-and-delay
+
+An attacker who jams Node C while recording a command from Node B holds a genuine,
+never-delivered frame. Node C's replay floor never advanced past it, so replaying it later
+is accepted until Node C hears any newer frame from Node B. The effect is bounded by Node
+C's own volume and runtime limits, but it bypasses Node B's rain lock. Counters cannot
+close this on their own: freshness has to come from Node C. Planned fix: Node C puts a
+random token in each heartbeat; Node B echoes the latest one in every command; Node C
+rejects commands that do not carry its current token.
+
+## Erasing flash
+
+Boot counters and replay floors live in NVS. A node whose NVS is erased starts its boot
+counter at a random value (not 1), so it cannot repeat an old nonce. But a partner still
+remembers the old counter, and rejects a node whose new random counter is lower. When you
+erase one node's flash, erase its partner's NVS too, or regenerate the keys and re-flash
+both. Never reuse a key with a reset counter on only one side.
 
 ## Key storage
 

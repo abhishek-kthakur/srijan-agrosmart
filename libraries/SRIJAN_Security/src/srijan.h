@@ -134,6 +134,7 @@ struct SrijanContext {
     uint8_t     node_id;
     SrijanState state;
     uint32_t    boot_id;        // this boot's counter (>= 1)
+    uint8_t     boot_persisted; // boot_id saved to the store yet? (done by the first seal)
     uint32_t    next_seq;       // next outgoing seq (>= 1)
     uint8_t     keys[SRIJAN_LINK_COUNT][SRIJAN_KEY_LEN];
     uint8_t     key_set[SRIJAN_LINK_COUNT];
@@ -153,12 +154,28 @@ struct SrijanMessage {
     uint8_t  payload[SRIJAN_MAX_PAYLOAD];
 };
 
-// Initialise: load the boot counter, increment it and persist it BEFORE any frame is
-// sealed. Returns false (state FAULT, sending disabled) if that cannot be done.
+// Thread safety: a SrijanContext is NOT thread-safe. Own it from exactly one task (on
+// Node B that is lora_task) and never call seal/open for the same context from two.
+//
+// Initialise: read the boot counter and take the next value as this boot's boot_id. It is
+// made durable by the FIRST srijan_seal() of the boot, not here: a node that brown-out
+// reboots over and over before it ever transmits therefore writes no flash at all. Returns
+// false (state FAULT, sending disabled) if the counter cannot be read.
+//
+// `fresh_seed` (use a hardware random number) seeds the counter when the store has none,
+// i.e. a brand-new or erased node. Without it an erased node would restart at boot_id 1 and
+// repeat nonces it used before the erase, which breaks AES-GCM. The seed is masked to 31
+// bits so a counter never starts near the top of its range.
 bool srijan_init(SrijanContext *ctx, uint8_t node_id,
-                 const SrijanCrypto *crypto, const SrijanStore *store);
+                 const SrijanCrypto *crypto, const SrijanStore *store, uint32_t fresh_seed);
 
-void srijan_set_key(SrijanContext *ctx, SrijanLink link, const uint8_t key[SRIJAN_KEY_LEN]);
+// Zero memory in a way the compiler may not optimise away (a plain memset of a buffer that
+// is about to go out of scope is routinely deleted as a "dead store").
+void srijan_secure_zero(void *ptr, size_t len);
+
+// Install a link key. Returns false (and installs nothing) for an all-zero key: that is the
+// placeholder in srijan_keys.h.example, and a node must not silently run with it.
+bool srijan_set_key(SrijanContext *ctx, SrijanLink link, const uint8_t key[SRIJAN_KEY_LEN]);
 
 // Which link a (sender, receiver) pair uses, or -1 if it is not a valid pair.
 int srijan_resolve_link(uint8_t sender, uint8_t receiver);
@@ -168,8 +185,10 @@ SrijanResult srijan_seal(SrijanContext *ctx, uint8_t type, uint8_t flags, uint8_
                          const uint8_t *payload, size_t payload_len,
                          uint8_t *out, size_t out_cap, size_t *out_len);
 
-// Parse, authenticate, decrypt and replay-check a received frame. Nothing in `msg`
-// is meaningful unless SRIJAN_OK is returned.
+// Parse, authenticate, decrypt and replay-check a received frame. `msg` is meaningful
+// only when SRIJAN_OK is returned, with one exception: on SRIJAN_ERR_REPLAY the frame
+// WAS authentic, so msg->type/flags/sender/receiver/boot_id/seq are filled (length 0, no
+// payload) to let the caller recognise a retransmission and re-send an ACK.
 SrijanResult srijan_open(SrijanContext *ctx, const uint8_t *frame, size_t frame_len,
                          SrijanMessage *msg);
 

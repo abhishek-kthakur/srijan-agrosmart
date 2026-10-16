@@ -21,6 +21,7 @@
 
 # Never commit credentials, local tool state or build output
 **/secrets.h
+**/srijan_keys.h
 **/build/
 **/__pycache__/
 *.pyc
