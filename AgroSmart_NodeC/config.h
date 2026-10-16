@@ -126,4 +126,13 @@
 // nodes should agree on what "low" means for the same battery pack.
 #define NODEC_BATTERY_LOW_THRESHOLD 11.2f
 
+// ==========================================
+// SRIJAN link security (AES-128-GCM). 0 = original plaintext + CRC16 frames,
+// 1 = authenticated encryption. Switch ALL THREE nodes together, after generating keys:
+//     python tools/gen_srijan_keys.py
+// ==========================================
+#ifndef SRIJAN_ENABLED
+#define SRIJAN_ENABLED 0
+#endif
+
 #endif // CONFIG_H

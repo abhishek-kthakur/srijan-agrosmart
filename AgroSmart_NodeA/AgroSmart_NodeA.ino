@@ -7,6 +7,7 @@
 #include <math.h>
 #include <esp_task_wdt.h>
 #include <esp_err.h>
+#include <esp_random.h>
 #include "config.h"
 #include "structs.h"
 #include "pins.h"
@@ -22,6 +23,8 @@
 
 static uint32_t g_recordSeq  = 0;
 static uint32_t g_lastTxMs   = 0;
+static uint32_t g_txIntervalMs = TX_INTERVAL_MS;   // this cycle's randomised interval
+static uint32_t nextTxInterval();
 static uint32_t g_lastHbMs   = 0;
 static uint32_t g_bootMs     = 0;
 
@@ -185,6 +188,12 @@ void setup() {
     runCycle();
     g_lastTxMs = millis();
     g_lastHbMs = millis();
+    g_txIntervalMs = nextTxInterval();
+}
+
+// Next cycle length: TX_INTERVAL_MS +/- TX_JITTER_MS, from the hardware random generator.
+static uint32_t nextTxInterval() {
+    return TX_INTERVAL_MS - TX_JITTER_MS + (esp_random() % (2UL * TX_JITTER_MS + 1UL));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -201,8 +210,9 @@ void loop() {
     }
 
     // Main cycle
-    if (now - g_lastTxMs >= TX_INTERVAL_MS) {
+    if (now - g_lastTxMs >= g_txIntervalMs) {
         g_lastTxMs = now;
+        g_txIntervalMs = nextTxInterval();
         runCycle();
     }
 

@@ -26,6 +26,20 @@
 #define WEATHER_STALE_TIMEOUT_MS 3600000 // 1 hr   (Production)
 #endif
 
+// SRIJAN link security (AES-128-GCM). 0 = original plaintext + CRC16 frames, 1 = authenticated
+// encryption. Switch ALL THREE nodes together, after generating keys:
+//     python tools/gen_srijan_keys.py
+#ifndef SRIJAN_ENABLED
+#define SRIJAN_ENABLED 0
+#endif
+// Stack of the LoRa task (bytes). With SRIJAN on it also runs the AES-GCM engine and writes the
+// replay floor to flash (NVS), a much deeper call chain than the CRC16 path: allow extra room.
+#if SRIJAN_ENABLED
+#define LORA_TASK_STACK_BYTES 6144
+#else
+#define LORA_TASK_STACK_BYTES 4096
+#endif
+
 #define LORA_ACK_TIMEOUT_MS 5000
 #define MAX_LORA_RETRIES 3
 // Marks a feedback that lora_task made up because no ACK ever came back (never sent on the air).

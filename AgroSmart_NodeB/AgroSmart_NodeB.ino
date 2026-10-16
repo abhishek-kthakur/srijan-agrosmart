@@ -180,7 +180,7 @@ void setup()
     // vEnvironmentTask starts first — populates envMutex+envCache before
     // vLoraTask calls injectEnvironmentData().
     xTaskCreatePinnedToCore(vEnvironmentTask, "EnvTask",  4096, NULL, 2, &g_taskHandles[HTASK_ENV],  1);
-    xTaskCreatePinnedToCore(vLoraTask,        "LoRaTask", 4096, NULL, 3, &g_taskHandles[HTASK_LORA], 1);
+    xTaskCreatePinnedToCore(vLoraTask,        "LoRaTask", LORA_TASK_STACK_BYTES, NULL, 3, &g_taskHandles[HTASK_LORA], 1);
 #endif
 
     LOG_INFO("SETUP", "System initialized. FreeRTOS scheduler running.");

@@ -1,0 +1,4 @@
+// Copy to srijan_keys.h (git-ignored) or run: python tools/gen_srijan_keys.py
+// Placeholder values only - SRIJAN will refuse to talk with these (all-zero keys).
+#pragma once
+#define SRIJAN_KEY_B_C_BYTES {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}

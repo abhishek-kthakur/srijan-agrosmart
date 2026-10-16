@@ -1,5 +1,6 @@
 #include "comms.h"
 #include <Arduino.h>
+#include <esp_random.h>
 #include <LoRa.h>
 #include <string.h>
 
@@ -11,6 +12,47 @@
 #include "actuators.h"
 #include "sensors.h"
 #include "diagnostics.h"
+
+#if SRIJAN_ENABLED
+#include <srijan_esp32.h>
+#if __has_include("srijan_keys.h")
+#include "srijan_keys.h"
+#else
+#error "SRIJAN_ENABLED is 1 but srijan_keys.h is missing: run python tools/gen_srijan_keys.py"
+#endif
+static_assert(NODE_B_ADDRESS == SRIJAN_NODE_B && NODE_C_ADDRESS == SRIJAN_NODE_C,
+              "SRIJAN node addresses must equal lora_protocol.h");
+static_assert(sizeof(NodeCCommand) <= SRIJAN_MAX_PAYLOAD && sizeof(NodeCFeedback) <= SRIJAN_MAX_PAYLOAD,
+              "payload too big for a SRIJAN frame");
+static_assert(PACKET_IRRIGATION_COMMAND == SRIJAN_TYPE_COMMAND && PACKET_IRRIGATION_COMPLETE == SRIJAN_TYPE_COMPLETE &&
+              FLAG_EMERGENCY == SRIJAN_FLAG_EMERGENCY,
+              "SRIJAN's replay-persistence rules assume these values equal the protocol's: keep them in sync");
+static SrijanContext g_srijan;
+static bool g_securityReady = false;
+// Identity of the last command we acted on, to recognise an exact retransmission.
+static bool     haveSecureCmd = false;
+static uint32_t lastSecureBoot = 0;
+static uint32_t lastSecureSeq = 0;
+
+// Seal and transmit one payload to Node B.
+static bool secureSend(uint8_t type, const void *payload, size_t len) {
+    if (!g_securityReady) {
+        Serial.println("[COMMS] SRIJAN not ready - refusing to transmit");
+        return false;
+    }
+    uint8_t frame[SRIJAN_MAX_FRAME];
+    size_t frameLen = 0;
+    SrijanResult r = srijan_seal(&g_srijan, type, FLAG_NONE, SRIJAN_NODE_B,
+                                 (const uint8_t *)payload, len, frame, sizeof(frame), &frameLen);
+    if (r != SRIJAN_OK) {
+        Serial.printf("[COMMS] SRIJAN seal failed: %s\n", srijan_result_name(r));
+        return false;
+    }
+    LoRa.beginPacket();
+    LoRa.write(frame, frameLen);
+    return (bool)LoRa.endPacket();
+}
+#endif
 
 // ============================================================
 // comms.cpp
@@ -27,6 +69,13 @@
 
 static uint16_t outboundSeq = 0;
 static uint32_t lastHeartbeatMs = 0;
+// Heartbeats are spaced HEARTBEAT_INTERVAL_MS +/- HEARTBEAT_JITTER_MS so Node C does not stay in
+// lock-step with Node A's periodic transmissions after a simultaneous power-up (collisions).
+#define HEARTBEAT_JITTER_MS 5000UL
+static uint32_t heartbeatIntervalMs = HEARTBEAT_INTERVAL_MS;
+static uint32_t nextHeartbeatInterval() {
+    return HEARTBEAT_INTERVAL_MS - HEARTBEAT_JITTER_MS + (esp_random() % (2UL * HEARTBEAT_JITTER_MS + 1UL));
+}
 
 // ── Duplicate/replay guard — see handleIncomingPacket() ──────────────────
 // Deliberately NOT a strict "must be increasing" check: Node B's own
@@ -56,6 +105,14 @@ static uint16_t crc16Modbus(const uint8_t *data, size_t length) {
 
 // ── Transmit a LoRaFeedbackPacket (PACKET_IRRIGATION_COMPLETE) ──────────
 static void sendFeedback(const NodeCFeedback &fb) {
+#if SRIJAN_ENABLED
+    {
+        bool ok = secureSend(PACKET_IRRIGATION_COMPLETE, &fb, sizeof(fb));
+        Serial.printf("[COMMS] TX secure feedback | cmd=%s status=0x%02X vol=%.2fL %s\n",
+                      fb.command_id, fb.status_flag, fb.delivered_volume_l, ok ? "" : "(TX FAILED)");
+        return;
+    }
+#endif
     LoRaFeedbackPacket pkt;
     memset(&pkt, 0, sizeof(pkt));
 
@@ -87,6 +144,17 @@ static void sendFeedback(const NodeCFeedback &fb) {
 // Tells Node B "your command reached me and this is what I did with it", so it
 // can stop retrying long before the pump cycle's final feedback exists.
 static void sendAck(uint16_t acknowledgedSeq, uint8_t status) {
+#if SRIJAN_ENABLED
+    {
+        AckPayload ap;
+        ap.acknowledged_sequence = acknowledgedSeq;
+        ap.status = status;
+        bool ok = secureSend(PACKET_COMMAND_ACK, &ap, sizeof(ap));
+        Serial.printf("[COMMS] TX secure ack | seq=%u status=0x%02X %s\n",
+                      acknowledgedSeq, status, ok ? "" : "(TX FAILED)");
+        return;
+    }
+#endif
     LoRaAckPacket pkt;
     memset(&pkt, 0, sizeof(pkt));
 
@@ -139,6 +207,14 @@ static void sendHeartbeat() {
     hb.status_flag      = determineHeartbeatStatus(hb.battery_voltage);
     hb.reboot_count     = getRebootCount();           // lets Node B/cloud see brownouts and
     hb.reset_reason     = getLastResetReasonCode();   // watchdog resets that happen at the pump
+#if SRIJAN_ENABLED
+    {
+        bool ok = secureSend(PACKET_HEARTBEAT, &hb, sizeof(hb));
+        Serial.printf("[COMMS] TX secure heartbeat | batt=%.2fV status=0x%02X %s\n",
+                      hb.battery_voltage, hb.status_flag, ok ? "" : "(TX FAILED)");
+        return;
+    }
+#endif
 
     LoRaHeartbeatPacket pkt;
     memset(&pkt, 0, sizeof(pkt));
@@ -165,8 +241,96 @@ static void sendHeartbeat() {
     }
 }
 
+// ── Act on a command that has already been authenticated / validated ──────
+// Shared by the legacy (CRC16) and the SRIJAN path. `ackSeq` is what Node B expects
+// echoed back in the ACK: the legacy sequence id, or the low 16 bits of the SRIJAN seq.
+static void executeCommand(const NodeCCommand &cmd, uint8_t flags, uint16_t ackSeq) {
+    // ── Emergency stop takes priority over everything, from any state ───
+    if (flags & FLAG_EMERGENCY) {
+        // Stop FIRST. sendAck() blocks in LoRa.endPacket() for ~150-200 ms and the pump must
+        // not keep running for that long after an emergency stop.
+        emergencyStop();
+        lastAcceptedAckStatus = ACK_STATUS_ACCEPTED;
+        sendAck(ackSeq, ACK_STATUS_ACCEPTED);
+        return;   // feedback (IRRIGATION_ABORTED) is sent by tickComms()
+                  // once actuators.cpp finishes its bleed-and-close sequence
+    }
+
+    // ── Normal command — actuators.cpp owns zone/state/value validation.
+    // Node B gets an immediate ACK saying accepted / busy / invalid; a rejected
+    // command additionally gets an IRRIGATION_FAILED feedback so the cycle is
+    // closed on its side.
+    StartResult r = startPumpCycle(cmd);
+    uint8_t ackStatus = (r == START_OK)   ? ACK_STATUS_ACCEPTED
+                      : (r == START_BUSY) ? ACK_STATUS_REJECTED_BUSY
+                                          : ACK_STATUS_REJECTED_INVALID;
+    lastAcceptedAckStatus = ackStatus;
+    sendAck(ackSeq, ackStatus);
+    if (r != START_OK) {
+        sendRejection(cmd.command_id, IRRIGATION_FAILED);
+    }
+}
+
+#if SRIJAN_ENABLED
+// ── SRIJAN receive path: Node B -> Node C commands ───────────────────────
+static void handleIncomingSecure(int packetSize) {
+    uint8_t buf[SRIJAN_MAX_FRAME + 8];
+    int n = 0;
+    while (LoRa.available()) {
+        int b = LoRa.read();
+        if (n < (int)sizeof(buf)) buf[n++] = (uint8_t)b;
+    }
+    if (packetSize <= 0 || packetSize > (int)sizeof(buf)) {
+        Serial.printf("[COMMS] REJECT - size %d\n", packetSize);
+        return;
+    }
+    if (!g_securityReady) return;                      // cannot authenticate anything: stay inert
+
+    SrijanMessage m;
+    SrijanResult r = srijan_open(&g_srijan, buf, (size_t)n, &m);
+
+    if (r == SRIJAN_ERR_REPLAY && m.type == PACKET_IRRIGATION_COMMAND && m.sender == NODE_B_ADDRESS &&
+        haveSecureCmd && m.boot_id == lastSecureBoot && m.seq == lastSecureSeq) {
+        // Exact retransmission of the command we already handled: Node B probably missed
+        // our ACK. Repeat it, never act twice.
+        Serial.printf("[COMMS] DUPLICATE secure command seq=%lu - re-sending ACK only\n", (unsigned long)m.seq);
+        sendAck((uint16_t)m.seq, lastAcceptedAckStatus == ACK_STATUS_ACCEPTED ? ACK_STATUS_DUPLICATE
+                                                                              : lastAcceptedAckStatus);
+        return;
+    }
+    if (r != SRIJAN_OK) {
+        if (r != SRIJAN_ERR_NOT_FOR_ME) {
+            Serial.printf("[COMMS] REJECT (SRIJAN): %s\n", srijan_result_name(r));
+        }
+        return;
+    }
+    if (m.type != PACKET_IRRIGATION_COMMAND || m.length != sizeof(NodeCCommand) || m.sender != NODE_B_ADDRESS) {
+        Serial.printf("[COMMS] REJECT - unexpected authenticated packet type=0x%02X len=%u\n", m.type, m.length);
+        return;
+    }
+
+    NodeCCommand cmd;
+    memcpy(&cmd, m.payload, sizeof(cmd));
+    cmd.command_id[sizeof(cmd.command_id) - 1] = '\0';
+    haveSecureCmd = true;
+    lastSecureBoot = m.boot_id;
+    lastSecureSeq = m.seq;
+
+    digitalWrite(LED_RX_PIN, HIGH);
+    Serial.printf("[COMMS] RX secure | boot=%lu seq=%lu cmd=%s vol=%.2fL zone=%u flags=0x%02X\n",
+                  (unsigned long)m.boot_id, (unsigned long)m.seq, cmd.command_id,
+                  cmd.target_volume_l, cmd.zone_id, m.flags);
+    digitalWrite(LED_RX_PIN, LOW);
+    executeCommand(cmd, m.flags, (uint16_t)m.seq);
+}
+#endif
+
 // ── Validate + dispatch an inbound LoRaCommandPacket ─────────────────────
 static void handleIncomingPacket(int packetSize) {
+#if SRIJAN_ENABLED
+    handleIncomingSecure(packetSize);
+    return;
+#endif
     if (packetSize != (int)sizeof(LoRaCommandPacket)) {
         Serial.printf("[COMMS] REJECT — size %d != expected %d\n",
                       packetSize, (int)sizeof(LoRaCommandPacket));
@@ -235,28 +399,7 @@ static void handleIncomingPacket(int packetSize) {
     lastAcceptedCommandId[sizeof(lastAcceptedCommandId) - 1] = '\0';
     haveAcceptedAny = true;
 
-    // ── Emergency stop takes priority over everything, from any state ───
-    if (pkt.header.flags & FLAG_EMERGENCY) {
-        lastAcceptedAckStatus = ACK_STATUS_ACCEPTED;
-        sendAck(pkt.header.sequence_id, ACK_STATUS_ACCEPTED);
-        emergencyStop();
-        return;   // feedback (IRRIGATION_ABORTED) is sent by tickComms()
-                  // once actuators.cpp finishes its bleed-and-close sequence
-    }
-
-    // ── Normal command — actuators.cpp owns zone/state/value validation.
-    // Node B gets an immediate ACK saying accepted / busy / invalid; a rejected
-    // command additionally gets an IRRIGATION_FAILED feedback so the cycle is
-    // closed on its side.
-    StartResult r = startPumpCycle(pkt.payload);
-    uint8_t ackStatus = (r == START_OK)   ? ACK_STATUS_ACCEPTED
-                      : (r == START_BUSY) ? ACK_STATUS_REJECTED_BUSY
-                                          : ACK_STATUS_REJECTED_INVALID;
-    lastAcceptedAckStatus = ackStatus;
-    sendAck(pkt.header.sequence_id, ackStatus);
-    if (r != START_OK) {
-        sendRejection(pkt.payload.command_id, IRRIGATION_FAILED);
-    }
+    executeCommand(pkt.payload, pkt.header.flags, pkt.header.sequence_id);
 }
 
 // ============================================================
@@ -284,6 +427,16 @@ void initComms() {
     LoRa.setPreambleLength(LORA_PREAMBLE_LENGTH);
     LoRa.setTxPower(LORA_TX_POWER_DBM);
 
+#if SRIJAN_ENABLED
+    {
+        static const uint8_t keyBC[16] = SRIJAN_KEY_B_C_BYTES;
+        g_securityReady = srijan_esp32_begin(&g_srijan, SRIJAN_NODE_C, NULL, keyBC);
+        if (!g_securityReady) {
+            Serial.println("[COMMS] SRIJAN not ready: commands will be IGNORED and nothing is transmitted");
+        }
+    }
+#endif
+
     Serial.println("[COMMS] LoRa online — SF9 | BW125 | CR4/5 | SyncWord=0x12");
     Serial.printf("[COMMS] LoRaCommandPacket=%dB  LoRaFeedbackPacket=%dB  LoRaHeartbeatPacket=%dB\n",
                   (int)sizeof(LoRaCommandPacket), (int)sizeof(LoRaFeedbackPacket),
@@ -307,8 +460,9 @@ void tickComms() {
 
     // ── Periodic heartbeat ────────────────────────────────────────────
     uint32_t now = millis();
-    if (now - lastHeartbeatMs >= HEARTBEAT_INTERVAL_MS) {
+    if (now - lastHeartbeatMs >= heartbeatIntervalMs) {
         lastHeartbeatMs = now;
+        heartbeatIntervalMs = nextHeartbeatInterval();
         sendHeartbeat();
     }
 }

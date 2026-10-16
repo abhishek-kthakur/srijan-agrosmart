@@ -29,6 +29,16 @@
 #define LORA_PREAMBLE_LENGTH   8
 #define LORA_TX_POWER_DBM      17
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SRIJAN link security (AES-128-GCM). 0 = the original plaintext + CRC16 frames,
+// 1 = authenticated encryption. Switch ALL THREE nodes together, and generate keys first:
+//     python tools/gen_srijan_keys.py
+// A node with SRIJAN on cannot talk to one with it off.
+// ═══════════════════════════════════════════════════════════════════════════
+#ifndef SRIJAN_ENABLED
+#define SRIJAN_ENABLED         0
+#endif
+
 // RS-485 Modbus
 #define SENSOR_MODBUS_ADDR     0x01
 #define RS485_BAUD             4800
@@ -53,7 +63,11 @@
 #define WDT_TIMEOUT_MS         15000UL
 
 // Timing
-#define TX_INTERVAL_MS       60000UL   // 60 s production cycle
+#define TX_INTERVAL_MS       60000UL   // 60 s production cycle (nominal)
+// Each cycle is scheduled TX_INTERVAL_MS +/- TX_JITTER_MS. Without it, nodes powered up together
+// (after a power cut) transmit in lock-step and collide on the shared channel every cycle until
+// their clocks drift apart, which takes hours.
+#define TX_JITTER_MS          5000UL
 #define HEARTBEAT_INTERVAL_MS  30000UL   // white pulse every 30 s
 
 // Health flag bits — HEALTH_OK / HEALTH_NODEA_SOIL_FAULT / HEALTH_NODEA_COMM_FAULT
