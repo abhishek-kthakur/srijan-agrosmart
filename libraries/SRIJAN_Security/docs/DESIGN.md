@@ -49,15 +49,22 @@ rejected (the pump stays off) and a node whose boot counter is not durable stays
 **Pico link left out.** MicroPython has no AES-GCM, and that link is a short wire
 inside the enclosure. It keeps the existing confirmation gate.
 
-## Known limitation: jam-and-delay
+## Jam-and-delay replay: closed by a freshness token
 
-An attacker who jams Node C while recording a command from Node B holds a genuine,
-never-delivered frame. Node C's replay floor never advanced past it, so replaying it later
-is accepted until Node C hears any newer frame from Node B. The effect is bounded by Node
-C's own volume and runtime limits, but it bypasses Node B's rain lock. Counters cannot
-close this on their own: freshness has to come from Node C. Planned fix: Node C puts a
-random token in each heartbeat; Node B echoes the latest one in every command; Node C
-rejects commands that do not carry its current token.
+The attack: someone jams Node C while recording a command from Node B. Node C never saw it, so its
+replay counter never advanced past it, and replaying the recording later would be accepted. Counters
+alone cannot stop that: freshness has to come from the node that obeys.
+
+The fix (`srijan_challenge.h`, works with SRIJAN on or off): Node C puts a fresh random 32-bit token in
+every heartbeat and remembers the current and the previous one. Node B stamps the latest token it heard
+into every irrigation command, and does not send a command at all if that token is too old
+(`CHALLENGE_MAX_AGE_MS`, 100 s). Node C accepts only commands carrying its current or previous token, so a
+recording dies after at most two heartbeat periods (about two minutes) with no clock on either node.
+Emergency stops carry no token and are never withheld: replaying one can only stop the pump.
+
+Remaining window: a command recorded and replayed *within* about two minutes can still be accepted if
+the original never reached Node C. That is no longer "days later during a rainstorm" and is bounded by
+Node C's own volume and runtime limits.
 
 ## Erasing flash
 
