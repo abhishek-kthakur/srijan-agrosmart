@@ -10,7 +10,7 @@
  *   6. Stack Watermarks    — logged once at 60 s uptime
  *   7. SD Storage Guard    — flag critical when free < SD_STORAGE_CRITICAL_PCT
  *   8. Controlled Reboot   — log reason → flush SD → esp_restart()
- *   9. UART Dispatch       — PKT_HEALTH frame to Pi Pico over Serial1
+ *   9. UART Dispatch       — PKT_HEALTH frame to Pi Pico over Serial2
  *
  * SPI bus: health_task does NOT drive SPI directly. It calls lockSPI()
  * only to read SD.cardSize() / SD.usedBytes() — non-destructive reads
@@ -180,10 +180,18 @@ void dispatchConfigPacket(const FarmProfile &p)
 // ─────────────────────────────────────────────────────────────
 // I2C bus probe — returns true if device ACKs at address
 // ─────────────────────────────────────────────────────────────
-static bool probeI2C(TwoWire &bus, uint8_t addr)
+//
+// Takes the bus's mutex: environment_task (I2C-0 and I2C-1) and led_task (I2C-1) use the same
+// non-thread-safe Wire objects. If the bus is busy the previous result is kept: a busy bus is
+// not evidence of a fault.
+static bool probeI2C(TwoWire &bus, uint8_t addr, bool lastKnown)
 {
+    const bool onBus0 = (&bus == &Wire);
+    if (!(onBus0 ? lockI2C0(100) : lockI2C1(100))) return lastKnown;
     bus.beginTransmission(addr);
-    return (bus.endTransmission() == 0);
+    bool ok = (bus.endTransmission() == 0);
+    if (onBus0) unlockI2C0(); else unlockI2C1();
+    return ok;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -426,11 +434,11 @@ void vHealthTask(void *pvParameters)
 
         // ── 3. Hardware Bus Pinging ───────────────────────────
         // I2C-0: BMP280 + RTC — healthy if EITHER device ACKs
-        g_health.i2c0_ok = probeI2C(Wire,  I2C0_BMP280_ADDR) ||
-                            probeI2C(Wire,  I2C0_RTC_ADDR);
+        g_health.i2c0_ok = probeI2C(Wire,  I2C0_BMP280_ADDR, g_health.i2c0_ok) ||
+                            probeI2C(Wire,  I2C0_RTC_ADDR,   g_health.i2c0_ok);
 
         // I2C-1: PCA9685 PWM driver
-        g_health.i2c1_ok = probeI2C(Wire1, I2C1_PCA9685_ADDR);
+        g_health.i2c1_ok = probeI2C(Wire1, I2C1_PCA9685_ADDR, g_health.i2c1_ok);
 
         // HSPI — SD size reads (brief lock; non-destructive)
         if (lockSPI(100)) {
@@ -453,15 +461,9 @@ void vHealthTask(void *pvParameters)
             unlockSPI();
         }
 
-        // Rain gauge (SEN0575) is I2C-based on Wire1, not a digital GPIO —
-        // it shares that bus with the PCA9685. This is an interim proxy
-        // (bus-level, not sensor-specific): if I2C-1 is reachable, the
-        // rain sensor's transport layer is at least alive. A dedicated
-        // probe of the SEN0575's own I2C address would be more precise,
-        // but this is honest about what's actually being checked today,
-        // unlike the old GPIO pins it replaces, which checked nothing —
-        // pins.h never defined them.
-        g_health.rain_gpio_ok = g_health.i2c1_ok;
+        // Rain gauge (SEN0575): probed at its OWN I2C address on Wire1. (It used to mirror
+        // i2c1_ok, i.e. the LED driver, so a dead gauge still showed healthy.)
+        g_health.rain_gpio_ok = probeI2C(Wire1, RAIN_I2C_ADDR, g_health.rain_gpio_ok);
 
         // WiFi — read cached state set by cloud_task to avoid driver contention
         g_health.wifi_ok   = g_wifiConnected;

@@ -109,6 +109,11 @@
 #define SECONDS_PER_DAY 86400
 #define MAX_IRRIGATION_RUNTIME_SEC 2700
 
+// Rain lock input: rainfall over the last N hours (1..24), read from the SEN0575's own rolling
+// window. The sensor's plain "cumulative" value counts from its power-on and never goes down,
+// so after the first few millimetres it would stop meaning anything.
+#define RAIN_WINDOW_HOURS 24
+
 // Irrigation bookkeeping (see irrigation_ledger.h / manual_stop.h)
 #define DAY_ROLLOVER_UTC_OFFSET_SEC 0      // shift the "new day" boundary (IST = 19800 for local midnight)
 #define PUMP_RATED_LPM 4.0f                // MUST equal PUMP_FLOW_RATE_ESTIMATE_LPM in Node C config.h

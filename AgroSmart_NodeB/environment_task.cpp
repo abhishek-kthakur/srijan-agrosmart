@@ -4,7 +4,9 @@
 //
 // Hardware:
 //   I2C Bus 0 (Wire)  : GPIO 21 (SDA), 22 (SCL) → BMP280 + DS3231 RTC
-//   I2C Bus 1 (Wire1) : GPIO 33 (SDA), 32 (SCL) → PCA9685 LEDs + SEN0575 Rain Gauge
+//   I2C Bus 1 (Wire1) : GPIO 33 (SDA), 32 (SCL) → PCA9685 LEDs + SEN0575 Rain Gauge (I2C mode)
+//   Every Wire1 access takes i2c1Mutex (sync.h): the LED task shares the bus, and a rain read
+//   holds it for >=100 ms because the sensor library delays after each register write.
 //
 // Both Wire.begin() and Wire1.begin() are called ONCE, centrally, in
 // AgroSmart_NodeB.ino's setup() — before any task starts, so both buses
@@ -44,14 +46,37 @@
 #include "sync.h"
 #include "logger.h"
 #include "pins.h"
-#include <HardwareSerial.h>
 
 // ============================================================
 // Hardware Objects (file-scoped — not exposed externally)
 // ============================================================
 static Adafruit_BMP280            bmp;
-static DFRobot_RainfallSensor_UART rainSensor(&Serial1);
+static DFRobot_RainfallSensor_I2C rainSensor(&Wire1);
 static RTC_DS3231                 rtc;
+
+// ============================================================
+// SEN0575 rain gauge helpers (I2C-1)
+// ============================================================
+
+// Start (or restart) the gauge. Returns true if it answered.
+static bool tryStartRainSensor()
+{
+    if (!lockI2C1(1000)) return false;
+    bool ok = rainSensor.begin();
+    unlockI2C1();
+    return ok;
+}
+
+// Rainfall over the last RAIN_WINDOW_HOURS, in mm, or NAN if the read failed. The library
+// returns -1 on an I2C failure; without this check that would be taken for "-1 mm of rain".
+static float readRainWindowMm()
+{
+    if (!lockI2C1(1000)) return NAN;
+    float mm = rainSensor.getRainfall((uint8_t)RAIN_WINDOW_HOURS);
+    unlockI2C1();
+    if (isnan(mm) || mm < 0.0f || mm > 5000.0f) return NAN;
+    return mm;
+}
 
 // ============================================================
 // Sensor Health Flags
@@ -238,15 +263,13 @@ void vEnvironmentTask(void *pvParameters)
     }
 
     // --------------------------------------------------------
-    // 3. SEN0575 Rain Gauge — UART1
+    // 3. SEN0575 Rain Gauge — I2C-1 (Wire1), address 0x1D
     // --------------------------------------------------------
-    Serial1.begin(9600, SERIAL_8N1, RAIN_RX_PIN, RAIN_TX_PIN);
-    if (!rainSensor.begin()) {
-        LOG_WARN("ENV", "SEN0575 not found on UART1 (TX=%d, RX=%d).", RAIN_TX_PIN, RAIN_RX_PIN);
-        logEnvFault(ERR_LEVEL_2_OPERATIONAL, "SEN0575 init failed on UART");
-    } else {
-        rainReady = true;
-        LOG_INFO("ENV", "SEN0575 online. Rainfall: %.2f mm", rainSensor.getRainfall());
+    rainReady = tryStartRainSensor();
+    if (!rainReady) {
+        LOG_WARN("ENV", "SEN0575 not found on I2C-1 (0x%02X, SDA=%d SCL=%d). Is its mode switch on I2C?",
+                 RAIN_I2C_ADDR, I2C1_SDA_PIN, I2C1_SCL_PIN);
+        logEnvFault(ERR_LEVEL_2_OPERATIONAL, "SEN0575 init failed on I2C-1");
     }
 
     // Boot summary
@@ -289,9 +312,17 @@ void vEnvironmentTask(void *pvParameters)
             }
         }
 
-        // -- SEN0575 read (UART is thread-safe here since no other task uses Serial1) --
+        // -- SEN0575 read (I2C-1, under its mutex). A gauge that was missing at boot or has
+        //    dropped off the bus is retried every cycle instead of staying offline until reboot. --
+        if (!rainReady) rainReady = tryStartRainSensor();
         if (rainReady) {
-            newRainfall = rainSensor.getRainfall();
+            float mm = readRainWindowMm();
+            if (!isnan(mm)) {
+                newRainfall = mm;
+            } else {
+                logEnvFault(ERR_LEVEL_2_OPERATIONAL, "SEN0575 read failed (I2C-1)");
+                rainReady = false;                       // re-initialise next cycle
+            }
         }
 
         // -- Update cache under mutex --

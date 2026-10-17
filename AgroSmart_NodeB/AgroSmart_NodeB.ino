@@ -98,8 +98,8 @@ void setup()
     // being up regardless of whether vEnvironmentTask itself ever runs (it
     // doesn't in DEVELOPMENT_MODE) — this used to be environment_task's job
     // alone, which left Wire1 uninitialized whenever that task was skipped.
-    Wire.begin(21, 22);                          // I2C-0: BMP280 + DS3231 RTC
-    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);      // I2C-1: PCA9685 LEDs (rain gauge is on UART1)
+    Wire.begin(I2C0_SDA_PIN, I2C0_SCL_PIN);      // I2C-0: BMP280 + DS3231 RTC
+    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);      // I2C-1: PCA9685 LEDs + SEN0575 rain gauge
     LOG_INFO("SETUP", "I2C-0 ready (SDA=21 SCL=22) | I2C-1 ready (SDA=%d SCL=%d)",
              I2C1_SDA_PIN, I2C1_SCL_PIN);
 
