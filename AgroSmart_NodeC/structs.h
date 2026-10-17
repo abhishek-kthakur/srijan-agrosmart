@@ -88,6 +88,8 @@ struct NodeCCommand
     float target_volume_l;
     uint16_t max_runtime_sec;
     uint8_t zone_id;
+    uint32_t challenge;      // Node C's latest heartbeat token, echoed back (protocol v3).
+                             // 0 for an emergency stop, which needs no token.
 } __attribute__((packed));
 
 // 5. The Physical Result (Received via LoRa)
@@ -108,6 +110,7 @@ struct NodeCHeartbeat
     uint8_t status_flag;
     uint32_t reboot_count;   // NVS-persistent boot counter of Node C (protocol v2)
     uint8_t reset_reason;    // esp_reset_reason_t of the latest boot (protocol v2)
+    uint32_t challenge;      // fresh random token per heartbeat; commands must echo it (protocol v3)
 } __attribute__((packed));
 
 // 7. The Learning Layer Record (Logged to SD)

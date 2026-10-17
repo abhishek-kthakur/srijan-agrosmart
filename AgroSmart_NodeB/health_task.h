@@ -180,6 +180,9 @@ void reportNodeCSeen(float battV, uint8_t statusFlag, int8_t rssi);
 // decision_task calls before enqueuing any NodeCCommand
 bool isNodeCBatteryOk();
 
+// False while Node C reports a hardware fault (welded relay, leaking valve, dead battery monitor).
+bool isNodeCHardwareOk();
+
 // sd_task calls before writing non-critical rows
 bool isSdStorageCritical();
 

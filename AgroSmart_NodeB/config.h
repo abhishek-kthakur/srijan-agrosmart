@@ -42,6 +42,10 @@
 
 #define LORA_ACK_TIMEOUT_MS 5000
 #define MAX_LORA_RETRIES 3
+// A command is stamped with the freshness token from Node C's latest heartbeat (srijan_challenge.h).
+// Node C accepts the current and the previous token, so a token stays valid for at least two
+// heartbeat periods (2 x 55 s). Refuse to send with a token older than this: Node C would reject it.
+#define CHALLENGE_MAX_AGE_MS 100000UL
 // Marks a feedback that lora_task made up because no ACK ever came back (never sent on the air).
 #define FEEDBACK_SYNTH_NOACK_RUNTIME 0xFFFF
 
@@ -113,6 +117,13 @@
 // window. The sensor's plain "cumulative" value counts from its power-on and never goes down,
 // so after the first few millimetres it would stop meaning anything.
 #define RAIN_WINDOW_HOURS 24
+
+// Status LEDs are three RGB LEDs on the PCA9685. 0 = common cathode (common leg to GND: the PCA9685
+// pin goes HIGH to light a colour). 1 = common anode (common leg to 5 V: the pin goes LOW).
+// The bring-up sketch shows which you have (keys 'l' then 'i').
+#ifndef LED_COMMON_ANODE
+#define LED_COMMON_ANODE 0
+#endif
 
 // Irrigation bookkeeping (see irrigation_ledger.h / manual_stop.h)
 #define DAY_ROLLOVER_UTC_OFFSET_SEC 0      // shift the "new day" boundary (IST = 19800 for local midnight)

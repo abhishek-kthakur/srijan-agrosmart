@@ -23,7 +23,7 @@ struct FarmProfile
     float max_dose_l;
     float rain_lock_mm;
     uint16_t stab_delay_min;
-    uint8_t default_zone_id; 
+    uint8_t default_zone_id;
 };
 
 // 2. The Fused Input (Ingested via UART + Local I2C)
@@ -54,7 +54,7 @@ struct MasterSensorRecord
     float air_temp;
     float humidity;
     float pressure;
-    float rainfall; 
+    float rainfall;
 
     uint8_t health_flag;
 } __attribute__((packed));
@@ -69,8 +69,8 @@ struct IrrigationDecision
     uint32_t record_sequence;
     uint8_t timestamp_valid;
 
-    float taw_mm; 
-    float raw_mm; 
+    float taw_mm;
+    float raw_mm;
 
     float deficit_mm;
     float net_required_mm;
@@ -78,7 +78,7 @@ struct IrrigationDecision
     float vpd_kpa;
     uint8_t irrigation_required;
     uint8_t status_flag;
-    uint8_t decision_reason; 
+    uint8_t decision_reason;
 };
 
 // 4. The Action Command (Sent via LoRa)
@@ -88,6 +88,8 @@ struct NodeCCommand
     float target_volume_l;
     uint16_t max_runtime_sec;
     uint8_t zone_id;
+    uint32_t challenge;      // Node C's latest heartbeat token, echoed back (protocol v3).
+                             // 0 for an emergency stop, which needs no token.
 } __attribute__((packed));
 
 // 5. The Physical Result (Received via LoRa)
@@ -108,6 +110,7 @@ struct NodeCHeartbeat
     uint8_t status_flag;
     uint32_t reboot_count;   // NVS-persistent boot counter of Node C (protocol v2)
     uint8_t reset_reason;    // esp_reset_reason_t of the latest boot (protocol v2)
+    uint32_t challenge;      // fresh random token per heartbeat; commands must echo it (protocol v3)
 } __attribute__((packed));
 
 // 7. The Learning Layer Record (Logged to SD)
@@ -124,7 +127,7 @@ struct IrrigationEvent
     uint16_t runtime_sec;
     float moisture_before;
     float moisture_after;
-    uint8_t zone_id; 
+    uint8_t zone_id;
     uint8_t status_flag;
 };
 

@@ -169,6 +169,53 @@ static void logSystemEvent(uint8_t severity, const char *fmt, ...)
 }
 
 // =====================================================
+// What was ordered, kept until its feedback arrives (to build the cloud irrigation_events row)
+// =====================================================
+struct InFlightInfo {
+    bool     valid;
+    char     command_id[24];
+    char     decision_id[24];
+    float    target_l;
+    uint16_t max_runtime_sec;
+    uint8_t  zone_id;
+    float    moisture_before;
+};
+static InFlightInfo g_inflight = {};
+
+// Queue one irrigation_events record for the cloud task (P2: fire-and-forget).
+static void emitCloudEvent(const NodeCFeedback &fb)
+{
+    if (cloudEventQueue == nullptr) return;
+
+    CloudIrrigationEvent ev;
+    memset(&ev, 0, sizeof(ev));
+    strncpy(ev.event_id,   fb.command_id, sizeof(ev.event_id) - 1);
+    strncpy(ev.command_id, fb.command_id, sizeof(ev.command_id) - 1);
+    ev.timestamp_epoch    = current_epoch;
+    ev.delivered_volume_l = fb.delivered_volume_l;
+    ev.flow_rate_lpm      = fb.flow_rate_lpm;
+    ev.runtime_sec        = fb.runtime_sec;
+    ev.battery_voltage    = fb.battery_voltage;
+    ev.status_flag        = fb.status_flag;
+    ev.moisture_before    = NAN;
+    ev.moisture_after     = NAN;          // not measured yet (the learning layer is observation-only)
+
+    if (g_inflight.valid && strncmp(g_inflight.command_id, fb.command_id, sizeof(ev.command_id) - 1) == 0) {
+        strncpy(ev.decision_id, g_inflight.decision_id, sizeof(ev.decision_id) - 1);
+        ev.target_volume_l  = g_inflight.target_l;
+        ev.max_runtime_sec  = g_inflight.max_runtime_sec;
+        ev.zone_id          = g_inflight.zone_id;
+        ev.moisture_before  = g_inflight.moisture_before;
+        g_inflight.valid    = false;
+    } else {
+        // A manual dose, or feedback that outlived a reboot: the order is unknown.
+        ev.target_volume_l  = fb.delivered_volume_l;
+        ev.zone_id          = activeProfile.default_zone_id;
+    }
+    xQueueSend(cloudEventQueue, &ev, 0);
+}
+
+// =====================================================
 // Node C feedback -> ledger
 // =====================================================
 static void processFeedback(const NodeCFeedback &feedback)
@@ -213,6 +260,8 @@ static void processFeedback(const NodeCFeedback &feedback)
         LOG_INFO("DECISION", "Feedback for untracked command %s (manual or late) - %.1f L counted",
                  feedback.command_id, feedback.delivered_volume_l);
     }
+
+    emitCloudEvent(feedback);
 
     // Water was added: let the soil absorb it before measuring again.
     if (delivered) last_irrigation_epoch = current_epoch;
@@ -371,6 +420,12 @@ void vDecisionTask(void *pvParameters)
             decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
             LOG_WARN("DECISION", "BLOCKED: Node C battery gate closed");
         }
+        else if (!isNodeCHardwareOk()) {
+            // Node C reports a welded relay / leaking valve / dead battery monitor: fail closed.
+            decision.decision_reason = REASON_ACTUATOR_FAULT;
+            decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
+            LOG_WARN("DECISION", "BLOCKED: Node C reports an actuator hardware fault");
+        }
         else {
             // ── 5. Agronomic math ─────────────────────────────────────────────
             ledger_roll_day(&g_ledger, dayNumberFromEpoch(current_epoch));
@@ -460,6 +515,13 @@ void vDecisionTask(void *pvParameters)
                 LOG_INFO("DECISION", "BELOW THRESHOLD: deficit=%.1f mm < gate=%.1f mm",
                          decision.deficit_mm, decision.raw_mm + ACTIVATION_MARGIN_MM);
             }
+            // Gate E: no fresh Node C heartbeat, so no valid freshness token to put on a command
+            else if (!loraCommandPathReady())
+            {
+                decision.decision_reason = REASON_LORA_FAULT;
+                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
+                LOG_WARN("DECISION", "BLOCKED: no recent Node C heartbeat (command path not ready)");
+            }
             else {
                 // ── All gates passed — calculate dose and issue command ────────
                 float liters = fminf((decision.deficit_mm / eff) * activeProfile.field_area_m2,
@@ -492,6 +554,15 @@ void vDecisionTask(void *pvParameters)
                             xQueueSend(commandQueue, &cmd, pdMS_TO_TICKS(10)) == pdPASS)
                         {
                             doIrrigate = true;
+                            g_inflight.valid = true;
+                            strncpy(g_inflight.command_id, cmd.command_id, sizeof(g_inflight.command_id) - 1);
+                            g_inflight.command_id[sizeof(g_inflight.command_id) - 1] = '\0';
+                            strncpy(g_inflight.decision_id, decision.decision_id, sizeof(g_inflight.decision_id) - 1);
+                            g_inflight.decision_id[sizeof(g_inflight.decision_id) - 1] = '\0';
+                            g_inflight.target_l        = liters;
+                            g_inflight.max_runtime_sec = cmd.max_runtime_sec;
+                            g_inflight.zone_id         = cmd.zone_id;
+                            g_inflight.moisture_before = filteredVwc;
                             LOG_INFO("DECISION", "IRRIGATE: %.1f L → cmd=%s | daily_used=%.1f L",
                                      liters, cmd.command_id, g_ledger.daily_total_l);
                         } else {

@@ -12,6 +12,7 @@
 #include "actuators.h"
 #include "sensors.h"
 #include "diagnostics.h"
+#include <srijan_challenge.h>
 
 #if SRIJAN_ENABLED
 #include <srijan_esp32.h>
@@ -69,6 +70,13 @@ static bool secureSend(uint8_t type, const void *payload, size_t len) {
 
 static uint16_t outboundSeq = 0;
 static uint32_t lastHeartbeatMs = 0;
+
+// Command freshness (srijan_challenge.h): every heartbeat carries a fresh random token and a command
+// is accepted only if it echoes the current or the previous one. This stops a recorded command (for
+// example one captured while the radio was jammed) from being replayed hours or days later.
+static ChallengeIssuer g_challenge;
+// Send the first heartbeat soon after boot so Node B can start commanding without a full-period wait.
+#define HEARTBEAT_FIRST_DELAY_MS 3000UL
 // Heartbeats are spaced HEARTBEAT_INTERVAL_MS +/- HEARTBEAT_JITTER_MS so Node C does not stay in
 // lock-step with Node A's periodic transmissions after a simultaneous power-up (collisions).
 #define HEARTBEAT_JITTER_MS 5000UL
@@ -193,6 +201,7 @@ static void sendRejection(const char *commandId, uint8_t statusFlag) {
 // data for the rest; reporting it costs nothing extra on the wire since
 // status_flag is a single byte either way.
 static uint8_t determineHeartbeatStatus(float batteryV) {
+    if (idleGuardFaults() != 0)           return NODEC_HARDWARE_FAULT;   // welded relay / leaking valve
     if (!isBatteryMonitorOk())            return NODEC_HARDWARE_FAULT;
     if (batteryV < NODEC_BATTERY_LOW_THRESHOLD) return NODEC_LOW_BATTERY;
     if (!isActuatorIdle())                return NODEC_PUMP_RUNNING;
@@ -207,6 +216,7 @@ static void sendHeartbeat() {
     hb.status_flag      = determineHeartbeatStatus(hb.battery_voltage);
     hb.reboot_count     = getRebootCount();           // lets Node B/cloud see brownouts and
     hb.reset_reason     = getLastResetReasonCode();   // watchdog resets that happen at the pump
+    hb.challenge        = challenge_issuer_rotate(&g_challenge, esp_random());   // new freshness token
 #if SRIJAN_ENABLED
     {
         bool ok = secureSend(PACKET_HEARTBEAT, &hb, sizeof(hb));
@@ -254,6 +264,18 @@ static void executeCommand(const NodeCCommand &cmd, uint8_t flags, uint16_t ackS
         sendAck(ackSeq, ACK_STATUS_ACCEPTED);
         return;   // feedback (IRRIGATION_ABORTED) is sent by tickComms()
                   // once actuators.cpp finishes its bleed-and-close sequence
+    }
+
+    // ── Freshness: a command must carry one of our two most recent heartbeat tokens. An emergency
+    // stop (handled above) needs none. A rejected command also gets an IRRIGATION_FAILED feedback so
+    // Node B closes the cycle on its side.
+    if (!challenge_issuer_accepts(&g_challenge, cmd.challenge)) {
+        Serial.printf("[COMMS] REJECT - stale or missing freshness token 0x%08lX (cmd=%s)\n",
+                      (unsigned long)cmd.challenge, cmd.command_id);
+        lastAcceptedAckStatus = ACK_STATUS_REJECTED_STALE;
+        sendAck(ackSeq, ACK_STATUS_REJECTED_STALE);
+        sendRejection(cmd.command_id, IRRIGATION_FAILED);
+        return;
     }
 
     // ── Normal command — actuators.cpp owns zone/state/value validation.
@@ -442,7 +464,8 @@ void initComms() {
                   (int)sizeof(LoRaCommandPacket), (int)sizeof(LoRaFeedbackPacket),
                   (int)sizeof(LoRaHeartbeatPacket));
 
-    lastHeartbeatMs = millis();
+    challenge_issuer_init(&g_challenge, esp_random());
+    lastHeartbeatMs = millis() - HEARTBEAT_INTERVAL_MS + HEARTBEAT_FIRST_DELAY_MS;   // first one in ~3 s
 }
 
 void tickComms() {

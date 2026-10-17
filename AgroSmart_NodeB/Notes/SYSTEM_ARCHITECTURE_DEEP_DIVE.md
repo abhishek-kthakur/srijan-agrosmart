@@ -95,7 +95,7 @@ Node C executes localized commands, measuring physical throughput and enforcing 
 ## 2. Node B Micro-Architecture & Engineering Philosophy
 
 ### 2.1 Problem & Gap Analysis
-Node B bridges the gap between deterministic real-time hardware execution (irrigation solenoid control) and non-deterministic cloud/network latency (Supabase REST APIs). A single-threaded Arduino paradigm would result in blocked pump commands while waiting on a 400ms HTTP POST or dropped UART ingest bytes during a LoRa transmit window. 
+Node B bridges the gap between deterministic real-time hardware execution (irrigation solenoid control) and non-deterministic cloud/network latency (Supabase REST APIs). A single-threaded Arduino paradigm would result in blocked pump commands while waiting on a 400ms HTTP POST or dropped UART ingest bytes during a LoRa transmit window.
 
 To solve this, Node B is partitioned using Asymmetric Multiprocessing (AMP) via FreeRTOS:
 - **Core 0 (Non-Deterministic):** Networking (`vCloudTask`), Wi-Fi stack, and Diagnostics (`vHealthTask`).
@@ -119,7 +119,7 @@ $$ e_{s,kPa} = 0.6108 \times e^{\left(\frac{17.27 \times T_{air}}{T_{air} + 237.
 $$ VPD_{kPa} = e_{s,kPa} \times \left(1 - \frac{RH}{100}\right) $$
 
 **Design Pattern: Pipeline FSM.**
-The `vDecisionTask` functions as a stateless gate-checker. It executes a strict cascading logic block (Gate A: Rain lock -> Gate B: Stabilization delay -> Gate C: Daily Volume -> Gate D: Deficit Threshold). This prevents nested `if-else` race conditions. 
+The `vDecisionTask` functions as a stateless gate-checker. It executes a strict cascading logic block (Gate A: Rain lock -> Gate B: Stabilization delay -> Gate C: Daily Volume -> Gate D: Deficit Threshold). This prevents nested `if-else` race conditions.
 
 ### 2.3 Edge Cases & Race Conditions
 - **Queue Backpressure (FMEA Discard Policies):** Inter-task communication traverses `queues.h`. `commandQueue` and `feedbackQueue` (P0 Priority) never discard items, blocking the sender. `sensorQueue` (P1 Priority) discards the *oldest* item to preserve real-time recency. `logQueue` (P3 Priority) discards immediately to prevent Heap starvation.
@@ -152,7 +152,7 @@ sequenceDiagram
     participant B_D as Node B (Decision Task)
     participant C as Node C (Actuator)
     participant Cloud as Supabase
-    
+
     A->>B_Q: UART COBS Frame [Sensor Data]
     B_Q->>B_D: xQueueSend(sensorQueue, MasterSensorRecord)
     activate B_D
@@ -171,7 +171,7 @@ sequenceDiagram
 ```
 
 ### 3.3 Inter-Node Protocols & Contracts
-- **Serialization:** Strict `__attribute__((packed))` binary structs in `structs.h` ensuring no byte-padding compiler mismatches across ESP32 architectures. 
+- **Serialization:** Strict `__attribute__((packed))` binary structs in `structs.h` ensuring no byte-padding compiler mismatches across ESP32 architectures.
 - **Integrity Validation:** Every wireless payload utilizes `LoRaHeader` encapsulation (size, magic byte `0x53`, sender ID, receiver ID, packet type) followed by the struct, terminated with `crc16Modbus`.
 - **Timing Epoch:** Node A provides real-time clock via NEO-M8N GPS. Node B syncs this `timestamp_epoch` throughout the system.
 
@@ -188,5 +188,5 @@ The system is highly viable for enterprise deployment due to:
 ### 4.2 Future Refactoring & Scalability Vectors
 1. **Dynamic Calibration Provisioning (Node C):** Currently, the `PULSES_PER_LITER` (K-factor) is a compile-time define in Node C. The architecture requires a new `PACKET_CALIBRATE` LoRa type to allow Node B to remotely tune Node C's NVS without firmware reflashing (refer to `AgroTerm_Architecture.md:L150-L162`).
 2. **Unified Terminal Architecture:** Migrate serial diagnostics to the proposed "AgroTerm" architecture. The packet dispatchers in `comms.cpp` on Node C must be refactored to treat `SerialTransport` and `LoRaTransport` as equal injection vectors for identically framed structs.
-3. **Multi-Zone Expansion:** Node B's logic heavily favors `activeProfile.default_zone_id`. FSM adjustments are required to schedule concurrent or interleaved multi-zone irrigation vectors dynamically. 
+3. **Multi-Zone Expansion:** Node B's logic heavily favors `activeProfile.default_zone_id`. FSM adjustments are required to schedule concurrent or interleaved multi-zone irrigation vectors dynamically.
 4. **Cloud Pagination & Bulk Sync:** Expand `vCloudTask` to drain multi-record SD logs sequentially after extended Wi-Fi outages to prevent HTTP timeouts.

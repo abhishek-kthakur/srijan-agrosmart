@@ -1,4 +1,5 @@
 #include "actuators.h"
+#include "idle_guard.h"
 #include "pins.h"
 #include "config.h"
 #include "enums.h"
@@ -43,6 +44,10 @@ static float    lastCurrentA = 0.0f;
 static bool          feedbackReady = false;
 static NodeCFeedback pendingFeedback;
 
+// ── Idle guard: welded relay / leaking valve detection while everything is commanded OFF ──
+static IdleGuard s_idleGuard;
+static uint32_t  s_lastIdleSampleMs = 0;
+
 // ── Sticky fault flag — persists across the feedback mailbox handoff,
 //    only cleared when the NEXT cycle actually starts ─────────────────
 static bool lastCycleFaultFlag = false;
@@ -66,6 +71,19 @@ static float litersFromPulses(uint32_t pulses) {
     return (float)pulses / (float)PULSES_PER_LITER;
 }
 
+// Atomic snapshot of the ISR's free-running flow pulse counter.
+static uint32_t flowPulseSnapshot() {
+    noInterrupts();
+    uint32_t p = pulseCount;
+    interrupts();
+    return p;
+}
+
+// A cycle just ended: let the line drain and the pump spin down before judging idle current/flow.
+static void idleGuardRestart() {
+    idle_guard_cycle_ended(&s_idleGuard, millis(), flowPulseSnapshot());
+}
+
 // ── Direct hard-stop, bypassing the state machine entirely ─────────────
 // Used only by VALVE_OPENING's absolute-timeout guard in tickActuators().
 // Deliberately NOT applied to VALVE_CLOSING too, despite the surface
@@ -87,6 +105,7 @@ static void forceHardStopToIdle(const char *reason) {
     publishFeedback(IRRIGATION_FAILED);
     state = IDLE;
     stateEnteredMs = millis();
+    idleGuardRestart();
 }
 
 // ── ACS712 read — calibrated mV -> post-divider volts -> sensor-domain volts ──
@@ -180,7 +199,20 @@ void initActuators() {
     // than trusting a hardcoded VCC/2 assumption, every fault-detection
     // read stays in the middle of the ADC's range where it's most linear.
 
+    IdleGuardConfig igc;
+    igc.pump_current_a = IDLE_PUMP_CURRENT_A;
+    igc.pump_samples   = IDLE_PUMP_SAMPLES;
+    igc.pump_settle_ms = IDLE_PUMP_SETTLE_MS;
+    igc.flow_settle_ms = IDLE_FLOW_SETTLE_MS;
+    igc.flow_window_ms = IDLE_FLOW_WINDOW_MS;
+    igc.flow_pulses    = IDLE_FLOW_PULSES;
+    igc.flow_windows   = IDLE_FLOW_WINDOWS;
+    igc.flow_clear_ms  = IDLE_FLOW_CLEAR_MS;
+    idle_guard_init(&s_idleGuard, &igc, millis(), flowPulseSnapshot());
+    s_lastIdleSampleMs = millis();
+
     Serial.println("[ACTUATORS] Ready. Both relays confirmed OFF.");
+
 }
 
 bool isActuatorIdle() {
@@ -191,10 +223,22 @@ bool lastCycleFaulted() {
     return lastCycleFaultFlag;
 }
 
+uint8_t idleGuardFaults() {
+    return idle_guard_faults(&s_idleGuard);
+}
+
 StartResult startPumpCycle(const NodeCCommand &cmd) {
     if (state != IDLE) {
         Serial.println("[ACTUATORS] REJECTED — cycle already in progress.");
         return START_BUSY;
+    }
+
+    // A pump that stays on with its relay off, or water flowing with the valve shut, is a hardware
+    // fault: starting a cycle on top of it could dead-head the pump or flood the field.
+    if (idle_guard_faults(&s_idleGuard) != 0) {
+        Serial.printf("[ACTUATORS] REJECTED - actuator hardware fault 0x%02X (idle guard).\n",
+                      idle_guard_faults(&s_idleGuard));
+        return START_INVALID;
     }
 
     // Never trust the sender's numbers: NaN/inf/zero/negative values would otherwise
@@ -278,7 +322,22 @@ void tickActuators() {
     switch (state) {
 
         case IDLE:
-            break;   // nothing to do — waiting for startPumpCycle()
+            // Waiting for startPumpCycle(). Meanwhile verify that "everything off" really is off.
+            if (now - s_lastIdleSampleMs >= IDLE_SAMPLE_MS) {
+                s_lastIdleSampleMs = now;
+                const uint8_t before = idle_guard_faults(&s_idleGuard);
+                idle_guard_sample(&s_idleGuard, now, readCurrentA(), flowPulseSnapshot());
+                const uint8_t after = idle_guard_faults(&s_idleGuard);
+                if (after != before) {
+                    Serial.printf("[FAULT] idle guard: faults 0x%02X -> 0x%02X (%s%s)\n", before, after,
+                                  (after & IDLE_FAULT_PUMP_ON) ? "PUMP RUNS WITH RELAY OFF (welded relay?) " : "",
+                                  (after & IDLE_FAULT_FLOW) ? "WATER FLOWS WITH VALVE CLOSED (leak / stuck valve?)" : "");
+                }
+                if (after & IDLE_FAULT_PUMP_ON) {
+                    digitalWrite(PUMP_RELAY_PIN, HIGH);   // keep asserting OFF: a glitch may be fixable, a weld is not
+                }
+            }
+            break;
 
         case VALVE_OPENING:
             // Checked independently, not chained off the transition below —
@@ -370,6 +429,7 @@ void tickActuators() {
                 uint8_t status = emergencyRequested ? IRRIGATION_ABORTED : finalStatusFlag;
                 publishFeedback(status);
                 setState(IDLE);
+                idleGuardRestart();
             }
             break;
     }

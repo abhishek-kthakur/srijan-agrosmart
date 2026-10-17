@@ -92,6 +92,7 @@ static volatile uint32_t  g_taskPingMs[HTASK_COUNT] = { 0 };
 
 // Battery gate — hysteresis state
 static volatile bool      g_nodeCBatteryOk    = true;   // safe default
+static volatile bool      g_nodeCHardwareOk   = true;   // false while Node C reports NODEC_HARDWARE_FAULT
 static volatile bool      g_sdStorageCritical = false;
 
 // Stack watermark logged once
@@ -324,6 +325,19 @@ void reportNodeCSeen(float battV, uint8_t statusFlag, int8_t rssi)
         xSemaphoreGive(g_healthMutex);
     }
 
+    // Actuator hardware fault reported by Node C: block automatic irrigation while it lasts.
+    const bool hwOk = (statusFlag != NODEC_HARDWARE_FAULT);
+    if (hwOk != g_nodeCHardwareOk) {
+        g_nodeCHardwareOk = hwOk;
+        if (!hwOk) {
+            LOG_WARN("HEALTH", "Node C reports a HARDWARE FAULT - automatic irrigation blocked");
+            healthLog(ERR_LEVEL_3_CRITICAL, "Node C hardware fault (relay/valve/battery monitor): irrigation blocked");
+        } else {
+            LOG_INFO("HEALTH", "Node C hardware fault cleared - irrigation unblocked");
+            healthLog(ERR_LEVEL_1_INFO, "Node C hardware fault cleared");
+        }
+    }
+
     // Hysteresis gate — outside mutex (atomic bool write on ESP32)
     if (battV < BATTERY_LOW_VOLTAGE) {
         g_nodeCBatteryOk = false;
@@ -337,6 +351,7 @@ void reportNodeCSeen(float battV, uint8_t statusFlag, int8_t rssi)
 }
 
 bool isNodeCBatteryOk()    { return g_nodeCBatteryOk; }
+bool isNodeCHardwareOk()   { return g_nodeCHardwareOk; }
 bool isSdStorageCritical() { return g_sdStorageCritical; }
 
 SystemHealthState getSystemHealth()

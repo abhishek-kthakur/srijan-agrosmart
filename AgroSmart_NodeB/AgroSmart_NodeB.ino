@@ -41,6 +41,7 @@ QueueHandle_t heartbeatQueue    = nullptr;
 QueueHandle_t cloudQueue        = nullptr;
 QueueHandle_t sdQueue           = nullptr;   // SD archive — parallel to cloudQueue
 QueueHandle_t irrigationLogQueue = nullptr;  // Node C ACKs → /IRRIGATION CSV
+QueueHandle_t cloudEventQueue   = nullptr;   // irrigation cycles (ordered vs delivered) → cloud
 
 TaskHandle_t g_taskHandles[HTASK_COUNT] = { nullptr };
 
@@ -138,6 +139,7 @@ void setup()
     cloudQueue         = xQueueCreate(50,  sizeof(CloudPayload));  // 50 × ~200 B = 10 KB; covers ~25 h WiFi outage at 30-min poll
     sdQueue            = xQueueCreate(10,  sizeof(CloudPayload));
     irrigationLogQueue = xQueueCreate(10,  sizeof(IrrigationFeedbackLog));
+    cloudEventQueue    = xQueueCreate(10,  sizeof(CloudIrrigationEvent));
 
     if (!sensorQueue || !commandQueue  || !feedbackQueue ||
         !logQueue    || !sdLogQueue   || !heartbeatQueue ||

@@ -94,6 +94,22 @@
 #define JAM_STARTUP_GRACE_MS 500    // ignore the HIGH threshold for this long
                                      // after pump-on — startup inrush is normal
 #define FAULT_SAMPLE_MS      100
+
+// ==========================================
+// Idle guard (idle_guard.h): a pump that will not switch off, a valve that will not close.
+// Checked while the actuator is IDLE, i.e. everything is commanded OFF. BENCH-TUNE on Monday:
+// log the current with the pump off (should read about 0 +/- 0.3 A) and with it running, and
+// keep IDLE_PUMP_CURRENT_A well between the two.
+// ==========================================
+#define IDLE_SAMPLE_MS          1000     // idle check period
+#define IDLE_PUMP_CURRENT_A     1.0f     // motor current above this while idle = pump is ON
+#define IDLE_PUMP_SAMPLES       5        // ... for this many consecutive samples (5 s)
+#define IDLE_PUMP_SETTLE_MS     3000     // ignore current this long after a cycle (relay + spin-down)
+#define IDLE_FLOW_SETTLE_MS     30000    // ignore flow this long after a cycle (line draining)
+#define IDLE_FLOW_WINDOW_MS     10000    // flow is judged per window of this length
+#define IDLE_FLOW_PULSES        45       // pulses per window that count as flowing (0.1 L at 450/L)
+#define IDLE_FLOW_WINDOWS       3        // consecutive flowing windows that raise the fault
+#define IDLE_FLOW_CLEAR_MS      600000UL // quiet time that clears a flow fault (a weld never clears itself)
 #define FAULT_CONSEC_COUNT   3
 #define ZERO_CAL_SAMPLES     64     // averaged at boot, pump confirmed OFF,
                                      // for the true zero-current baseline

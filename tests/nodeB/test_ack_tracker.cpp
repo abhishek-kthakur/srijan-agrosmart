@@ -81,6 +81,30 @@ TEST(ack_for_another_sequence_is_ignored)
     CHECK(tracker_active(&t));
 }
 
+TEST(a_stale_token_rejection_is_reported_as_stale_and_ends_the_retrying)
+{
+    AckTracker t; tracker_init(&t);
+    tracker_start(&t, make_cmd("CMD_S"), 8, 0, TIMEOUT);
+    CHECK(tracker_on_ack(&t, 8, ACK_STATUS_REJECTED_STALE) == TRACKER_ACK_REJECTED_STALE);
+    CHECK(!tracker_active(&t));
+}
+
+TEST(an_unknown_ack_status_is_never_taken_for_success)
+{
+    // A status this firmware does not know (a newer Node C, or a corrupted byte that still passed the
+    // checksum) must not start a pump-cycle accounting as if the command had been accepted.
+    for (int status = 0x05; status <= 0xFF; status += 7) {
+        AckTracker t; tracker_init(&t);
+        tracker_start(&t, make_cmd("CMD_U"), 3, 0, TIMEOUT);
+        CHECK(tracker_on_ack(&t, 3, (uint8_t)status) == TRACKER_ACK_REJECTED_INVALID);
+    }
+    AckTracker t; tracker_init(&t);
+    tracker_start(&t, make_cmd("CMD_OK"), 4, 0, TIMEOUT);
+    CHECK(tracker_on_ack(&t, 4, ACK_STATUS_ACCEPTED) == TRACKER_ACK_ACCEPTED);       // the known good ones still work
+    tracker_start(&t, make_cmd("CMD_DUP"), 5, 0, TIMEOUT);
+    CHECK(tracker_on_ack(&t, 5, ACK_STATUS_DUPLICATE) == TRACKER_ACK_ACCEPTED);
+}
+
 TEST(rejections_end_the_retrying_and_are_reported)
 {
     AckTracker t; tracker_init(&t);
@@ -135,6 +159,8 @@ int main()
     RUN(retries_are_spaced_by_the_timeout);
     RUN(ack_after_a_retry_still_counts);
     RUN(ack_for_another_sequence_is_ignored);
+    RUN(a_stale_token_rejection_is_reported_as_stale_and_ends_the_retrying);
+    RUN(an_unknown_ack_status_is_never_taken_for_success);
     RUN(rejections_end_the_retrying_and_are_reported);
     RUN(a_late_second_ack_is_not_matched);
     RUN(command_copy_is_kept_for_the_resend);

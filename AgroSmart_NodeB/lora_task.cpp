@@ -43,6 +43,7 @@
 #include "health_task.h"
 #include "logger.h"
 #include "ack_tracker.h"
+#include <srijan_challenge.h>
 
 #if SRIJAN_ENABLED
 #include <srijan_esp32.h>
@@ -67,6 +68,16 @@ static size_t        g_cmdFrameLen = 0;
 #else
 static uint16_t      s_outboundSeq = 0;       // legacy (CRC16) frame sequence
 #endif
+
+// Freshness token of Node C's latest heartbeat (srijan_challenge.h). Every irrigation command is
+// stamped with it, so a recorded command stops working after about two heartbeat periods.
+static ChallengeHolder g_challenge;
+static volatile bool   g_commandPathReady = false;   // mirrored for decision_task (single-byte, race-free)
+
+bool loraCommandPathReady()
+{
+    return g_commandPathReady;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Forward declarations
@@ -298,6 +309,7 @@ static void processHeartbeat(const NodeCHeartbeat &payloadIn)
     LOG_INFO("LORA", "Node C heartbeat | bat=%.2f V | status=0x%02X",
              hb.battery_voltage, hb.status_flag);
     trackNodeCReboot(hb);
+    challenge_holder_update(&g_challenge, hb.challenge, (uint32_t)millis());
 
     if (heartbeatQueue != nullptr) {
         xQueueSend(heartbeatQueue, &hb, 0); // P2: drop if full
@@ -317,23 +329,34 @@ static AckTracker g_ackTracker;
 // Close the loop for decision_task with a synthetic FAILED feedback (marked by
 // FEEDBACK_SYNTH_NOACK_RUNTIME) so it frees its in-flight slot and starts the fault
 // cool-down. If Node C DID run the cycle, its real feedback is still accounted.
-static void reportCommandUndelivered(const NodeCCommand &cmd)
+// `neverSent` distinguishes "we could not even transmit it" (no fresh token, security not ready) from
+// "we transmitted it and nobody answered", because the cause and the log message differ.
+static void reportCommandUndelivered(const NodeCCommand &cmd, bool neverSent)
 {
     if (cmd.target_volume_l < 0.0f) {
-        LOG_ERROR("LORA", "EMERGENCY STOP not acknowledged after %d attempts - Node C unreachable!",
-                  MAX_LORA_RETRIES + 1);
+        if (neverSent) {
+            LOG_ERROR("LORA", "EMERGENCY STOP could NOT be sent (security layer not ready)!");
+        } else {
+            LOG_ERROR("LORA", "EMERGENCY STOP not acknowledged after %d attempts - Node C unreachable!",
+                      MAX_LORA_RETRIES + 1);
+        }
         SystemEventLog entry;
         memset(&entry, 0, sizeof(entry));
         entry.severity     = ERR_LEVEL_3_CRITICAL;
         entry.boot_time_ms = (uint32_t)millis();
         strncpy(entry.source, "LORA_TASK", sizeof(entry.source) - 1);
-        strncpy(entry.message, "Emergency stop NOT acknowledged by Node C", sizeof(entry.message) - 1);
+        strncpy(entry.message, neverSent ? "Emergency stop could NOT be sent" : "Emergency stop NOT acknowledged by Node C",
+                sizeof(entry.message) - 1);
         pushLog(entry);
         return;
     }
 
-    LOG_ERROR("LORA", "No ACK for %s after %d attempts - command presumed undelivered",
-              cmd.command_id, MAX_LORA_RETRIES + 1);
+    if (neverSent) {
+        LOG_ERROR("LORA", "Command %s was never sent - treated as failed", cmd.command_id);
+    } else {
+        LOG_ERROR("LORA", "No ACK for %s after %d attempts - command presumed undelivered",
+                  cmd.command_id, MAX_LORA_RETRIES + 1);
+    }
 
     NodeCFeedback fb;
     memset(&fb, 0, sizeof(fb));
@@ -377,6 +400,9 @@ static void processAck(uint16_t ackSeq, uint8_t ackStatus)
             break;
         case TRACKER_ACK_REJECTED_BUSY:
             LOG_WARN("LORA", "Node C REJECTED command: BUSY (seq=%u)", ackSeq);
+            break;
+        case TRACKER_ACK_REJECTED_STALE:
+            LOG_WARN("LORA", "Node C REJECTED command: STALE freshness token (seq=%u)", ackSeq);
             break;
         case TRACKER_ACK_REJECTED_INVALID:
             LOG_WARN("LORA", "Node C REJECTED command: INVALID (seq=%u)", ackSeq);
@@ -529,8 +555,23 @@ static bool transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry)
 // (legacy: the frame sequence id; SRIJAN: the low 16 bits of the SRIJAN seq). Returns false
 // if the command could not even be sent (SRIJAN not ready or seal failed): the caller then
 // reports it undelivered instead of waiting for an ACK that cannot come.
-static bool sendNewCommand(const NodeCCommand &cmd, uint16_t *ackSeq)
+static bool sendNewCommand(NodeCCommand &cmd, uint16_t *ackSeq)
 {
+    // Freshness token. An emergency stop carries none and is NEVER withheld; any other command
+    // is withheld when we have not heard Node C recently enough for its token to still be valid.
+    const bool isStopFrame = (cmd.target_volume_l < 0.0f);
+    if (isStopFrame) {
+        cmd.challenge = 0;
+    } else {
+        uint32_t token = 0;
+        if (!challenge_holder_get(&g_challenge, (uint32_t)millis(), CHALLENGE_MAX_AGE_MS, &token)) {
+            LOG_WARN("LORA", "Command %s WITHHELD: no recent Node C heartbeat, so no valid freshness token",
+                     cmd.command_id);
+            return false;
+        }
+        cmd.challenge = token;
+    }
+
 #if SRIJAN_ENABLED
     if (!g_securityReady) {
         LOG_ERROR("LORA", "SRIJAN not ready - command %s NOT sent", cmd.command_id);
@@ -620,9 +661,14 @@ void vLoraTask(void *pvParameters)
 #endif
 
     tracker_init(&g_ackTracker);
+    challenge_holder_init(&g_challenge);
 
     for (;;) {
         healthPing(HTASK_LORA);
+        {
+            uint32_t unused = 0;
+            g_commandPathReady = challenge_holder_get(&g_challenge, (uint32_t)millis(), CHALLENGE_MAX_AGE_MS, &unused);
+        }
 
         // ── 1. TRANSMIT PHASE: Check commandQueue for outbound irrigation command ──
         // commandQueue P0: non-blocking receive on our side — we consume and send.
@@ -634,7 +680,7 @@ void vLoraTask(void *pvParameters)
                     if (sendNewCommand(cmd, &seq)) {
                         tracker_start(&g_ackTracker, cmd, seq, millis(), LORA_ACK_TIMEOUT_MS);
                     } else {
-                        reportCommandUndelivered(cmd);
+                        reportCommandUndelivered(cmd, true);
                     }
                 }
             } else if (xQueuePeek(commandQueue, &cmd, 0) == pdPASS && cmd.target_volume_l < 0.0f) {
@@ -643,12 +689,12 @@ void vLoraTask(void *pvParameters)
                 NodeCCommand superseded = g_ackTracker.cmd;
                 LOG_WARN("LORA", "Emergency stop supersedes unacknowledged command %s",
                          superseded.command_id);
-                reportCommandUndelivered(superseded);
+                reportCommandUndelivered(superseded, false);
                 uint16_t seq = 0;
                 if (sendNewCommand(cmd, &seq)) {
                     tracker_start(&g_ackTracker, cmd, seq, millis(), LORA_ACK_TIMEOUT_MS);
                 } else {
-                    reportCommandUndelivered(cmd);
+                    reportCommandUndelivered(cmd, true);
                 }
             }
         }
@@ -662,7 +708,7 @@ void vLoraTask(void *pvParameters)
                 resendCommand();
                 break;
             case TRACKER_GIVE_UP:
-                reportCommandUndelivered(g_ackTracker.cmd);
+                reportCommandUndelivered(g_ackTracker.cmd, false);
                 break;
             default:
                 break;

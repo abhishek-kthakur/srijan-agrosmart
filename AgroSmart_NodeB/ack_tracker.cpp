@@ -34,9 +34,12 @@ TrackerAck tracker_on_ack(AckTracker *t, uint16_t acked_seq, uint8_t status)
 
     t->active = 0;
     switch (status) {
+        case ACK_STATUS_ACCEPTED:
+        case ACK_STATUS_DUPLICATE:        return TRACKER_ACK_ACCEPTED;
         case ACK_STATUS_REJECTED_BUSY:    return TRACKER_ACK_REJECTED_BUSY;
-        case ACK_STATUS_REJECTED_INVALID: return TRACKER_ACK_REJECTED_INVALID;
-        default:                          return TRACKER_ACK_ACCEPTED;   // ACCEPTED, DUPLICATE
+        case ACK_STATUS_REJECTED_STALE:   return TRACKER_ACK_REJECTED_STALE;
+        case ACK_STATUS_REJECTED_INVALID:
+        default:                          return TRACKER_ACK_REJECTED_INVALID;   // unknown status: never "success"
     }
 }
 

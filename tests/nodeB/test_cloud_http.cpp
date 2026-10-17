@@ -7,7 +7,30 @@ TEST(success_codes_are_done)
     CHECK(cloud_classify(200) == CLOUD_DONE);
     CHECK(cloud_classify(201) == CLOUD_DONE);
     CHECK(cloud_classify(204) == CLOUD_DONE);
-    CHECK(cloud_classify(409) == CLOUD_DONE);        // duplicate = already stored
+}
+
+TEST(a_duplicate_409_means_the_row_is_already_stored)
+{
+    CHECK(cloud_classify(409) == CLOUD_DONE);                    // no body: assume duplicate
+    CHECK(cloud_classify(409, "") == CLOUD_DONE);
+    CHECK(cloud_classify(409, "{\"code\":\"23505\",\"message\":\"duplicate key value violates unique constraint\"}")
+          == CLOUD_DONE);
+    CHECK(cloud_classify(409, "something unexpected") == CLOUD_DONE);
+}
+
+TEST(a_foreign_key_409_is_not_success)
+{
+    CHECK(cloud_classify(409, "{\"code\":\"23503\",\"details\":\"Key (farm_id)=(FARM_001) is not present in table\"}")
+          == CLOUD_RETRY_FK);
+    CHECK(cloud_classify(409, "violates foreign key constraint, code 23503") == CLOUD_RETRY_FK);
+    CHECK(cloud_classify(409, "{\"code\":\"23503\"") == CLOUD_RETRY_FK);              // truncated body still recognised
+}
+
+TEST(the_body_only_matters_for_409)
+{
+    CHECK(cloud_classify(201, "23503") == CLOUD_DONE);
+    CHECK(cloud_classify(400, "23503") == CLOUD_DROP);
+    CHECK(cloud_classify(500, "23503") == CLOUD_RETRY);
 }
 
 TEST(network_problems_are_retried)
@@ -55,6 +78,9 @@ TEST(odd_codes_default_to_keeping_the_data)
 int main()
 {
     RUN(success_codes_are_done);
+    RUN(a_duplicate_409_means_the_row_is_already_stored);
+    RUN(a_foreign_key_409_is_not_success);
+    RUN(the_body_only_matters_for_409);
     RUN(network_problems_are_retried);
     RUN(server_side_errors_are_retried);
     RUN(throttling_and_timeouts_are_retried);

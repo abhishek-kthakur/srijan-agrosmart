@@ -14,4 +14,7 @@ void vEnvironmentTask(void *pvParameters);
 void vCloudTask(void *pvParameters);
 void vLedTask(void *pvParameters);
 
+// True while Node B holds a fresh enough Node C heartbeat token to send an irrigation command.
+bool loraCommandPathReady();
+
 #endif

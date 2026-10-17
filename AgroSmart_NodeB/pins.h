@@ -48,23 +48,9 @@
 // anything that is high at reset).
 
 // ── PCA9685 16-channel PWM LED driver (I2C-1 Wire1: SDA=33 SCL=32) ──────────
-// I2C address: 0x40 (all address pins grounded — factory default)
-// PWM frequency: 1000 Hz (no visible flicker; fast enough for all LED types)
-// 12-bit resolution: 0 = full off, 4095 = full on
+// I2C address 0x40 (all address pins open - factory default), 1 kHz, 12-bit.
+// Three RGB LEDs on channels 0-8 (LED n: 3n = R, 3n+1 = G, 3n+2 = B); what each LED
+// shows is defined in led_logic.h. Common-anode polarity: LED_COMMON_ANODE in config.h.
 #define LED_PCA9685_ADDR 0x40
-
-#define LED_CH_SYSTEM_OK 0  // Green  — all buses OK, no faults, all tasks alive
-#define LED_CH_FAULT 1      // Red    — global_health_flag != 0 (any active fault)
-#define LED_CH_LORA 2       // Blue   — Node A or Node C seen within timeout window
-#define LED_CH_WIFI 3       // Cyan   — WiFi station connected to AP
-#define LED_CH_NODE_A 4     // White  — Node A packet received within 10 min
-#define LED_CH_NODE_C 5     // Yellow — Node C heartbeat received within 5 min
-#define LED_CH_IRRIGATION 6 // Teal   — irrigation command pending (pump running)
-#define LED_CH_WARNING 7    // Amber  — battery low, heap warn, or storage warn
-
-// PWM brightness levels
-#define LED_PWM_FULL 4095 // 100% — solid on
-#define LED_PWM_DIM 512   // 12%  — standby glow
-#define LED_PWM_OFF 0     // 0%   — off
 
 #endif

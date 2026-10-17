@@ -133,10 +133,12 @@ confirm anything critical against the board in your hand.
   the display and touch controller are wired on the Pico only (see `NodeB_Display_Pi_Pico/main.py`).
 * **3 RGB LEDs (4 legs):** CH0-2 = LED0 R, G, B; CH3-5 = LED1; CH6-8 = LED2. One resistor per
   colour leg: about 330 ohm for red, 220 ohm for green and blue at 5 V. Common leg: to GND for a
-  common-cathode LED, to 5 V for a common-anode LED (the bring-up sketch shows which you have).
-  **The firmware does not drive these as RGB yet:** `led_task.cpp` still assigns channels 0-7 as
-  eight separate single-colour indicators. The LEDs will light in odd colours but nothing is
-  harmed. RGB support follows once the polarity is known.
+  common-cathode LED (the default), to 5 V for a common-anode LED. If yours are common-anode set
+  `LED_COMMON_ANODE 1` in `config.h`; the bring-up sketch shows which you have (key `l`, then `i`).
+  What they show (`led_logic.h`): LED0 system health (green breathing = ok, amber blink = warning,
+  red = fault); LED1 radio links (blue = Node A and C both alive, cyan = one, red blink = both
+  stale, off = none heard yet; a slow blink means WiFi is down); LED2 pump (teal fast blink =
+  pumping, amber slow blink = operator stop latched, red fast blink = Node C hardware fault).
 
 ## 5. Breadboard routing rules
 

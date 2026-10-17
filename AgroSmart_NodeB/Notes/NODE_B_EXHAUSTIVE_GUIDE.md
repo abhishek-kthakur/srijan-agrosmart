@@ -58,7 +58,7 @@ struct FarmProfile {
     float max_dose_l;
     float rain_lock_mm;
     uint16_t stab_delay_min;
-    uint8_t default_zone_id; 
+    uint8_t default_zone_id;
 };
 ```
 *Loaded from SD card JSON/INI. Dictates all limits for `vDecisionTask`.*

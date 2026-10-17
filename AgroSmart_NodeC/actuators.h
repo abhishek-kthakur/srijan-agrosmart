@@ -49,6 +49,11 @@ void emergencyStop();
 // this every loop() iteration, after tickActuators().
 bool popCompletedFeedback(NodeCFeedback &feedback);
 
+// Bit mask of IDLE_FAULT_* (idle_guard.h): a pump that stays on or water that flows while the
+// controller has everything commanded off. Non-zero blocks new cycles and is reported to Node B as
+// a hardware fault in the heartbeat.
+uint8_t idleGuardFaults();
+
 // True only when the state machine is IDLE — comms.cpp should check
 // this before calling startPumpCycle() so it can reject an inbound
 // command as "busy" instead of silently ignoring it.

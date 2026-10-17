@@ -161,6 +161,8 @@ enum DecisionReason : uint8_t
     REASON_BELOW_THRESHOLD = 0x19,
     REASON_INTERNAL_FAULT = 0x1A, // Added for RTOS queue/memory limits
     REASON_IN_PROGRESS = 0x1B,    // an irrigation command is already in flight
-    REASON_FAULT_COOLDOWN = 0x1C  // back-off after a failed/aborted/lost irrigation cycle
+    REASON_FAULT_COOLDOWN = 0x1C, // back-off after a failed/aborted/lost irrigation cycle
+    REASON_ACTUATOR_FAULT = 0x1D  // Node C reports a hardware fault (welded relay, leaking valve,
+                                  // dead battery monitor): automatic irrigation is blocked
 };
 #endif // ENUMS_H

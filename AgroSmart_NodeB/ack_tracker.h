@@ -31,7 +31,8 @@ enum TrackerAck {
     TRACKER_ACK_NO_MATCH = 0,     // nothing pending, or a different sequence
     TRACKER_ACK_ACCEPTED,         // Node C started it (or had already done so)
     TRACKER_ACK_REJECTED_BUSY,
-    TRACKER_ACK_REJECTED_INVALID
+    TRACKER_ACK_REJECTED_INVALID,
+    TRACKER_ACK_REJECTED_STALE    // freshness token not Node C's current or previous one
 };
 
 enum TrackerAction {

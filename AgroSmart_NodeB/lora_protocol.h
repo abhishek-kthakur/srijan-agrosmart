@@ -9,7 +9,7 @@
 // Protocol Identification
 // ==========================================
 #define LORA_MAGIC_BYTE 0xAB          // Changed to AB
-#define LORA_PROTOCOL_VERSION 0x02   // v2: NodeCHeartbeat gained reboot_count/reset_reason
+#define LORA_PROTOCOL_VERSION 0x03   // v3: command/heartbeat freshness token, STALE ack status
 
 // ==========================================
 // Node Addresses
@@ -44,6 +44,7 @@
 #define ACK_STATUS_REJECTED_BUSY     0x01   // a cycle is already running
 #define ACK_STATUS_REJECTED_INVALID  0x02   // volume / zone / runtime failed validation
 #define ACK_STATUS_DUPLICATE         0x03   // retransmit of a command already handled
+#define ACK_STATUS_REJECTED_STALE    0x04   // command's freshness token is not Node C's current or previous one
 
 // ==========================================
 // Common Packet Header

@@ -4,6 +4,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include "structs.h"
+#include "cloud_types.h"
 
 // ==========================================
 // Global FreeRTOS Queue Handles
@@ -39,6 +40,10 @@ extern QueueHandle_t cloudQueue;
 // Parallel to cloudQueue so SD and cloud write independently.
 // FMEA P2: if SD queue full, payload is dropped (cloud copy is the primary record).
 extern QueueHandle_t sdQueue;
+
+// One record per physical irrigation cycle (ordered vs delivered) -> WiFi cloud upload (vCloudTask).
+// Written by decision_task when Node C's feedback arrives. FMEA P2: dropped if full.
+extern QueueHandle_t cloudEventQueue;
 
 // Node C pump completion ACKs stamped with epoch → /IRRIGATION CSV on SD
 // Populated by decision_task after processing feedbackQueue.
