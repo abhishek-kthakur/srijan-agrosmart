@@ -291,6 +291,7 @@ static void testSd() {
         return;
     }
     uint64_t mb = SD.cardSize() / (1024ULL * 1024ULL);
+    const bool oversize = (mb > 33000ULL);                       // the robu module is rated for SDHC up to 32 GB
     File f = SD.open("/bringup.tmp", FILE_WRITE);
     if (!f) { report("SD card", V_FAIL, "mounted (%llu MB) but cannot create a file", (unsigned long long)mb); return; }
     f.print("agrosmart-bringup");
@@ -301,8 +302,9 @@ static void testSd() {
     SD.remove("/bringup.tmp");
     bool profile = SD.exists("/farm_profile.json");
     if (back != "agrosmart-bringup") { report("SD card", V_FAIL, "write/read-back mismatch"); return; }
-    report("SD card", profile ? V_PASS : V_WARN, "%llu MB, write+read ok, farm_profile.json %s",
-           (unsigned long long)mb, profile ? "present" : "MISSING from the card root");
+    report("SD card", (profile && !oversize) ? V_PASS : V_WARN, "%llu MB, write+read ok, farm_profile.json %s%s",
+           (unsigned long long)mb, profile ? "present" : "MISSING from the card root",
+           oversize ? "; card is over 32 GB, module rated for SDHC up to 32 GB" : "");
     SD.end();
 }
 

@@ -41,7 +41,7 @@ most likely thing to glitch a bus; on I2C-1 it can not freeze the RTC and pressu
 | I2C-0 | 0x76 (or 0x77) | BMP280 - 0x76 when SDO is tied to GND, 0x77 when tied to 3.3 V. The firmware looks at 0x76 |
 | I2C-1 (33/32) | 0x40 | PCA9685 (all address jumpers open) |
 | I2C-1 | 0x70 | PCA9685 all-call address (normal, ignore) |
-| I2C-1 | 0x1D | SEN0575 rain gauge, **only if its mode switch is on I2C** |
+| I2C-1 | 0x1D | SEN0575 rain gauge, **only if its slide switch is on I2C** |
 
 ## 3. Power plan
 
@@ -65,22 +65,70 @@ VIN while a USB cable is also powering the board unless the board has back-feed 
 Decoupling on the breadboard: 10 uF + 100 nF across the LoRa VCC/GND pins, 100 uF across the
 5 V rail near the PCA9685.
 
+## 3a. Which pin feeds what (exact parts: robu.in listings)
+
+| ESP32 pin | Feeds | Why |
+|---|---|---|
+| **3V3** | SX1278 Ra-02, BMP280, DS3231, PCA9685 **VCC**, rain gauge | all of these are 3.3 V parts or accept it; none may see 5 V on its logic pins |
+| **5V / VIN** | SD module VCC, PCA9685 **V+**, Pi Pico **VSYS** | the SD module wants 4.5-5.5 V (it has its own 3.3 V regulator); V+ is the LED supply |
+
+Rough current budget (typical / peak): ESP32 with WiFi 80 / 300 mA, LoRa TX 120 mA (from 3V3),
+SD card write 30-100 mA (5 V), Pico 40-100 mA (5 V), nine LED channels at ~10 mA 0-90 mA (5 V).
+The peak is about 600-700 mA, more than USB's 500 mA: **feed the 5 V pin / VIN from a real 5 V /
+2 A supply** and use USB only for programming. The board's own 3.3 V regulator carries about
+400 mA at peak; it will run warm, which is normal.
+
 ## 4. Per-module notes
 
-* **LoRa SX1278 (433 MHz):** 3.3 V only - 5 V destroys it. Antenna attached before power.
-  Keep the antenna away from the breadboard wiring and the Pico.
-* **SD module:** a 6-pin breadboard SD module (regulator + level shifter on board) wants 5 V on
-  VCC. Format the card FAT32. Needs `farm_profile.json` in the card root.
-* **BMP280:** CSB high, SDO low. Check the chip marking: this firmware drives a **BMP280**
-  (chip ID 0x58). A BMP390 needs a different driver (see section 7).
-* **DS3231:** VCC 3.3 V. If the board is a ZS-042 with a plain CR2032 (non-rechargeable), remove
-  the charging resistor or diode next to the battery holder.
-* **SEN0575 rain gauge:** set its mode switch to **I2C**. In I2C mode the data pin is SDA and the
-  clock pin is SCL (on the board the two signal pins are labelled with a shared function such as
-  "D/R" and "C/T": the one carrying the clock is SCL - confirm on the silkscreen or the DFRobot
-  wiki). Address 0x1D. Power 3.3 V. Keep the cable short (under 1 m is safe at 100 kHz); for a
-  long cable add 2.2 k pull-ups at the gauge end and expect to lower the bus speed.
-* **PCA9685:** VCC 3.3 V (logic), V+ 5 V (LEDs), OE tied to GND.
+Facts below marked (listing) come from the robu.in listing text; (other) from other sellers'
+pages for the same board; (chip) from the chip datasheet. robu.in blocks automated access, so
+confirm anything critical against the board in your hand.
+
+* **LoRa SX1278 Ra-02 (Ai-Thinker, 433 MHz):** supply 1.8-3.7 V (robu spec table) - **3.3 V only;
+  its I/O pins are not 5 V tolerant either**. The shield is marked "ISM 410-525 MHz, PA +18 dBm";
+  the firmware's 17 dBm is within that. About 120 mA while transmitting: put 10 uF + 100 nF next
+  to its VCC. Yours has header pins soldered on, so it plugs into the breadboard. Pad labels on
+  the robu photo (module upright, u.FL socket bottom-left): top row GND, NSS, MOSI, MISO, SCK,
+  DIO5, DIO4, GND; bottom row GND, GND, 3.3V, RST, DIO0, DIO1, DIO2, DIO3. We use 3.3V, GND,
+  NSS, MOSI, MISO, SCK, RST, DIO0; leave DIO1-5 unconnected. **3.3V, RST and DIO0 are
+  neighbours on the bottom row: double-check them.**
+  **Antenna:** the module's connector is a **u.FL / IPEX** socket. The robu antenna (SKU 1121334:
+  433 MHz, quarter-wave, 3.6 dBi, VSWR < 2.0, 50 ohm) ends in an **SMA male** plug, which can
+  not mate with u.FL: you need a **u.FL-to-SMA-female pigtail** (match the connector gender:
+  if the antenna is RP-SMA, the pigtail must be RP-SMA). Check the antenna's connector against
+  the pigtail's before ordering. Never power the radio without an antenna fitted; screw the
+  antenna on first. Keep it away from the breadboard wiring and the Pico, ideally vertical and
+  outside any metal box (a bulkhead SMA pigtail through the enclosure wall is the usual way).
+* **SD module (robu SKU 11566):** 4.5-5.5 V supply with a 3.3 V regulator on board (listing);
+  level-conversion chip on the signal lines (listing; 74LVC125A, other). Supports micro SD
+  **up to 2 GB** and micro SDHC **up to 32 GB** (listing): **do not use a 64 GB or larger
+  (SDXC) card**. Format FAT32. Needs `farm_profile.json` in the card root. Keep the SPI clock
+  modest (the firmware uses 4 MHz); these modules misbehave at high speed.
+* **BMP280:** the robu listing is a **BMP280** (supply 1.71-3.6 V, typically 3.3 V; I2C or SPI),
+  which is what the firmware drives (chip ID 0x58), so no driver change is needed. **Never give
+  it 5 V.** The listing says two board variants ship (plain BMP280 and "HW-611") with the same
+  function; the bring-up sketch reads the chip ID and tells you what you got. For I2C: CSB high,
+  SDO low gives address 0x76. If it turns out to be a BMP390 see section 7.
+* **DS3231 + AT24C32 module (robu):** RTC supply 2.2-5.5 V (listing), so 3.3 V is fine; use
+  3.3 V so its I2C pull-ups (normally tied to its VCC) pull to 3.3 V, not 5 V. The robu variant
+  is sold **"without cell"**: you fit the battery. These boards usually carry a trickle-charge
+  resistor + diode for a rechargeable LIR2032: with a plain CR2032 (not rechargeable) **remove
+  that resistor or diode** (or use a LIR2032), otherwise the cell is being charged. The EEPROM is
+  at 0x57 by default, the RTC at 0x68.
+* **SEN0575 rain gauge (DFRobot Gravity, from the DFRobot wiki):** supply 3.3-5.5 V, current under
+  3 mA, I2C or UART selected by the small **I2C / UART slide switch** on the interface board:
+  set it to **I2C**. The 4-pin Gravity connector is, in order: **D/T** (I2C SDA, or UART TX),
+  **C/R** (I2C SCL, or UART RX), **-** (GND), **+** (3.3 V or 5 V). In I2C mode: D/T -> GPIO 33,
+  C/R -> GPIO 32, + -> 3.3 V, - -> GND. Address 0x1D. Resolution 0.28 mm per tip. The tipping
+  bucket itself has no electronics (a reed switch); it reaches the small interface board
+  through its own cable. **Mount the interface board inside the enclosure** and run only the
+  bucket's cable outdoors, so no I2C wiring is exposed; if you do mount the board outdoors,
+  keep the I2C cable under 1 m and consider 2.2 k pull-ups at the gauge end.
+* **PCA9685 (robu SKU 43740):** the listing describes the Adafruit-style board: power
+  terminal for V+ with reverse-polarity protection, outputs up to 6 V, usable from a 3.3 V
+  microcontroller, output-enable pin, push-pull or open-drain outputs. Logic supply is
+  2.3-5.5 V and the I2C lines have 10 k pull-ups to VCC (other): so **VCC = 3.3 V** keeps the bus
+  at 3.3 V. V+ = 5 V for the LEDs. OE tied to GND. The firmware selects push-pull outputs.
 * **Pi Pico 2W:** power on VSYS (5 V) and GND; GP0/GP1 cross-wired to the ESP32 as in section 1;
   the display and touch controller are wired on the Pico only (see `NodeB_Display_Pi_Pico/main.py`).
 * **3 RGB LEDs (4 legs):** CH0-2 = LED0 R, G, B; CH3-5 = LED1; CH6-8 = LED2. One resistor per
