@@ -2,7 +2,7 @@
 #define PINS_H
 
 // ═══════════════════════════════════════════════════════════════════════════
-// ESP32-WROOM-32 pin map for Node B  (full netlist: Notes/HARDWARE_WIRING.md)
+// ESP32-WROOM-32 pin map for Node B  (full netlist: docs/HARDWARE_WIRING.md)
 //
 // Chosen for reliability, not convenience:
 //   * LoRa sits on the native VSPI pins (18/19/23/5) - fastest, no pin-matrix routing.

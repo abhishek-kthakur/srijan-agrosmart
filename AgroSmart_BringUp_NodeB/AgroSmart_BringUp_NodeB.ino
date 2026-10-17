@@ -3,7 +3,7 @@
 //
 // Flash this INSTEAD of the Node B firmware the first time the boards are wired. It does
 // no irrigation, no WiFi and no radio traffic beyond one low-power test packet. It checks
-// every connection in Notes/HARDWARE_WIRING.md and prints PASS / FAIL / WARN with a hint.
+// every connection in docs/HARDWARE_WIRING.md and prints PASS / FAIL / WARN with a hint.
 //
 //   Serial monitor: 115200 baud. Tests run automatically at start. Then send:
 //     a  run everything again          c  scan both I2C buses

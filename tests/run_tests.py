@@ -55,7 +55,7 @@ CPP_TESTS = [
 ]
 
 PY_TESTS = [
-    "AgroSmart_NodeB/NodeB_Display_Pi_Pico/tests/test_confirm.py",
+    "AgroSmart_PicoHMI/tests/test_confirm.py",
     "tests/test_pin_map.py",
 ]
 

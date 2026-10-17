@@ -2,7 +2,7 @@
  * @file    cloud_task.cpp
  * @brief   AgroSmart Node B - FreeRTOS cloud upload task
  *
- * Uploads to the Supabase REST API (schema: Cloud_Backend/srijan_supabase.md):
+ * Uploads to the Supabase REST API (schema: docs/cloud/srijan_supabase.md):
  *   sensor_records, irrigation_decisions   one CloudPayload per cycle, FK-ordered
  *   irrigation_events                      one row per physical pump cycle
  *   system_logs                            every logged event

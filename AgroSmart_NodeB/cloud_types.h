@@ -10,7 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 // One physical irrigation cycle: what was ordered against what Node C reports it delivered.
-// Becomes one row of the Supabase `irrigation_events` table (Cloud_Backend/srijan_supabase.md).
+// Becomes one row of the Supabase `irrigation_events` table (docs/cloud/srijan_supabase.md).
 struct CloudIrrigationEvent {
     char     event_id[24];          // = command_id (unique per cycle)
     char     command_id[24];

@@ -16,13 +16,13 @@ rule everywhere is **fail closed**: when something is wrong or unknown, the pump
 |---|---|
 | `AgroSmart_NodeA/` | Field node: soil probe over RS-485, GPS time and position, LoRa uplink |
 | `AgroSmart_NodeB/` | Gateway: decision engine, irrigation ledger, LoRa, SD, cloud, health, status LEDs |
-| `AgroSmart_NodeB/NodeB_Display_Pi_Pico/` | MicroPython for the Pi Pico touch display (separate processor) |
+| `AgroSmart_PicoHMI/` | MicroPython for the Pi Pico touch display (separate processor) |
 | `AgroSmart_NodeC/` | Actuator: pump and valve sequencing, fault detection, battery monitor |
 | `AgroSmart_BringUp_NodeB/` | Stand-alone sketch that checks every Node B connection on first power-on |
 | `libraries/SRIJAN_Security/` | AES-128-GCM link security (see its `docs/DESIGN.md`) and command freshness |
 | `tests/` | Host (PC) unit tests: no hardware, no ESP32 toolchain needed |
 | `tools/` | Build, lint, key-generation and header-sync scripts |
-| `AgroSmart_NodeB/Notes/` | Design notes. `HARDWARE_WIRING.md` is current; the other notes are the early design history |
+| `docs/` | `HARDWARE_WIRING.md` is current; the other notes are the early design history. `docs/cloud/` holds the Supabase schema |
 
 `enums.h`, `structs.h` and `lora_protocol.h` exist as three identical copies (one per node, since each
 Arduino sketch is self-contained). `tools/check_shared_headers.py` fails if they drift.
@@ -53,7 +53,7 @@ in every heartbeat) so a recorded command cannot be replayed later, with or with
 ## Hardware
 
 Pin map, power plan, per-part notes and the first-power-on checklist:
-`AgroSmart_NodeB/Notes/HARDWARE_WIRING.md`. On the first power-on, flash
+`docs/HARDWARE_WIRING.md`. On the first power-on, flash
 `AgroSmart_BringUp_NodeB` instead of the Node B firmware: it prints PASS / WARN / FAIL for every
 connection and tells you whether the RGB LEDs are common-anode or common-cathode.
 

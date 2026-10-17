@@ -130,7 +130,7 @@ confirm anything critical against the board in your hand.
   2.3-5.5 V and the I2C lines have 10 k pull-ups to VCC (other): so **VCC = 3.3 V** keeps the bus
   at 3.3 V. V+ = 5 V for the LEDs. OE tied to GND. The firmware selects push-pull outputs.
 * **Pi Pico 2W:** power on VSYS (5 V) and GND; GP0/GP1 cross-wired to the ESP32 as in section 1;
-  the display and touch controller are wired on the Pico only (see `NodeB_Display_Pi_Pico/main.py`).
+  the display and touch controller are wired on the Pico only (see `AgroSmart_PicoHMI/main.py`).
 * **3 RGB LEDs (4 legs):** CH0-2 = LED0 R, G, B; CH3-5 = LED1; CH6-8 = LED2. One resistor per
   colour leg: about 330 ohm for red, 220 ohm for green and blue at 5 V. Common leg: to GND for a
   common-cathode LED (the default), to 5 V for a common-anode LED. If yours are common-anode set
