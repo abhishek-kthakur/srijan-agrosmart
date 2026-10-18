@@ -76,6 +76,80 @@ static void loadDefaultProfile(FarmProfile *p)
 }
 
 // ==========================================
+// Start-up helpers
+// ==========================================
+static uint8_t g_tasksStarted = 0;
+static uint8_t g_tasksFailed  = 0;
+
+// Create a pinned task and remember whether it worked. A task that can not be created (out of heap)
+// must be visible on the serial monitor, not silently missing.
+static void startTask(TaskFunction_t fn, const char *name, uint32_t stackBytes, UBaseType_t priority,
+                      TaskHandle_t *handle, BaseType_t core)
+{
+    if (xTaskCreatePinnedToCore(fn, name, stackBytes, NULL, priority, handle, core) == pdPASS) {
+        g_tasksStarted++;
+    } else {
+        g_tasksFailed++;
+        LOG_ERROR("SETUP", "Task %s could not be created (stack %lu B, free heap %lu B)", name,
+                  (unsigned long)stackBytes, (unsigned long)ESP.getFreeHeap());
+    }
+}
+
+// True if a device acknowledges its address. Takes the bus lock because the report runs after the
+// tasks have started (the LED task is already talking to the PCA9685 by then).
+static bool i2cPresent(TwoWire &bus, uint8_t address)
+{
+    const bool bus0 = (&bus == &Wire);
+    if (!(bus0 ? lockI2C0(200) : lockI2C1(200))) {
+        return false;
+    }
+    bus.beginTransmission(address);
+    const bool found = (bus.endTransmission() == 0);
+    if (bus0) {
+        unlockI2C0();
+    } else {
+        unlockI2C1();
+    }
+    return found;
+}
+
+static void logI2cDevice(TwoWire &bus, const char *busName, uint8_t address, const char *part)
+{
+    if (i2cPresent(bus, address)) {
+        LOG_INFO("BOOT", "  %s 0x%02X %-22s found", busName, address, part);
+    } else {
+        LOG_WARN("BOOT", "  %s 0x%02X %-22s NOT FOUND", busName, address, part);
+    }
+}
+
+// One block on the serial monitor that says what this boot is and which hardware answered.
+static void logBootReport(bool sdMounted, bool profileFromSD)
+{
+    LOG_INFO("BOOT", "================ NODE B BOOT REPORT ================");
+#ifdef DEVELOPMENT_MODE
+    const char *mode = "BENCH (simulated Node A and Node C, no radio)";
+#else
+    const char *mode = "PRODUCTION";
+#endif
+    LOG_INFO("BOOT", "Firmware %s | %s | link security %s", FIRMWARE_VERSION, mode,
+             SRIJAN_ENABLED ? "SRIJAN on" : "off");
+    LOG_INFO("BOOT", "Farm profile: %s | SD card: %s", profileFromSD ? "from SD card" : "built-in defaults",
+             sdMounted ? "mounted" : "not mounted");
+    logI2cDevice(Wire, "I2C-0", 0x76, "BMP280 pressure/temp");
+    logI2cDevice(Wire, "I2C-0", 0x68, "DS3231 clock");
+    logI2cDevice(Wire, "I2C-0", 0x57, "clock-module EEPROM");
+    logI2cDevice(Wire1, "I2C-1", LED_PCA9685_ADDR, "PCA9685 LED driver");
+    logI2cDevice(Wire1, "I2C-1", RAIN_I2C_ADDR, "SEN0575 rain gauge");
+    LOG_INFO("BOOT", "Tasks: %u started, %u failed | free heap %lu B (lowest %lu B)", g_tasksStarted, g_tasksFailed,
+             (unsigned long)ESP.getFreeHeap(), (unsigned long)ESP.getMinFreeHeap());
+    if (g_tasksFailed != 0) {
+        LOG_ERROR("BOOT", "Some tasks did not start. The system is NOT fully operational.");
+    }
+    LOG_INFO("BOOT", "Missing parts are reported by their own task (LORA, ENV, SD, CLOUD) and by HEALTH.");
+    LOG_INFO("BOOT", "=====================================================");
+}
+
+// ==========================================
 // Setup
 // ==========================================
 void setup()
@@ -109,11 +183,13 @@ void setup()
     // SD.begin() runs here (before tasks start) so the profile is ready for
     // vDecisionTask without any task-ordering dependency.
     bool profileFromSD = false;
+    bool sdMounted     = false;
     if (lockSPI(2000)) {
         // The card is wired to the dedicated HSPI bus (pins.h), NOT the default
         // SPI/VSPI bus used by the LoRa radio. Mount it through spiSD.
         spiSD.begin(SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
         if (SD.begin(SD_CS_PIN, spiSD)) {
+            sdMounted = true;
             LOG_INFO("SETUP", "SD mounted on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d)", SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN,
                      SD_CS_PIN);
             profileFromSD = loadProfileFromSD(&activeProfile);
@@ -145,7 +221,7 @@ void setup()
     cloudEventQueue    = xQueueCreate(10, sizeof(CloudIrrigationEvent));
 
     if (!sensorQueue || !commandQueue || !feedbackQueue || !logQueue || !sdLogQueue || !heartbeatQueue || !cloudQueue ||
-        !sdQueue || !irrigationLogQueue) {
+        !sdQueue || !irrigationLogQueue || !cloudEventQueue) {
         LOG_ERROR("SETUP", "CRITICAL: Queue Init Failed — insufficient heap");
         while (1) {
             delay(1000);
@@ -161,13 +237,13 @@ void setup()
     // ── 4. Tasks ──────────────────────────────────────────────────────────────
 
     // Core 0 — non-deterministic networking tasks
-    xTaskCreatePinnedToCore(vCloudTask, "CloudTask", 8192, NULL, 1, &g_taskHandles[HTASK_CLOUD], 0);
-    xTaskCreatePinnedToCore(vHealthTask, "HealthTask", 6144, NULL, 1, NULL, 0);
+    startTask(vCloudTask, "CloudTask", 8192, 1, &g_taskHandles[HTASK_CLOUD], 0);
+    startTask(vHealthTask, "HealthTask", 6144, 1, NULL, 0);
 
     // Core 1 — deterministic sensor & control tasks
-    xTaskCreatePinnedToCore(vDecisionTask, "DecisionTask", 4096, NULL, 3, &g_taskHandles[HTASK_DEC], 1);
-    xTaskCreatePinnedToCore(vSdTask, "SdTask", 4096, NULL, 1, &g_taskHandles[HTASK_SD], 1);
-    xTaskCreatePinnedToCore(vLedTask, "LedTask", 3072, NULL, 1, &g_taskHandles[HTASK_LED], 1);
+    startTask(vDecisionTask, "DecisionTask", 4096, 3, &g_taskHandles[HTASK_DEC], 1);
+    startTask(vSdTask, "SdTask", 4096, 1, &g_taskHandles[HTASK_SD], 1);
+    startTask(vLedTask, "LedTask", 3072, 1, &g_taskHandles[HTASK_LED], 1);
 
     // vUartTask only handles the Pi Pico's Serial2 command bytes (IRRIGATE_NOW/
     // EMERGENCY_STOP/STATUS_REQUEST) — it has no dependency on real Node A
@@ -175,20 +251,21 @@ void setup()
     // run in BOTH DEVELOPMENT_MODE and production. Without this, Pi Pico
     // telemetry still works (health_task/decision_task dispatch outbound
     // regardless) but its buttons silently do nothing during bench testing.
-    xTaskCreatePinnedToCore(vUartTask, "UartTask", 4096, NULL, 4, &g_taskHandles[HTASK_UART], 1);
+    startTask(vUartTask, "UartTask", 4096, 4, &g_taskHandles[HTASK_UART], 1);
 
 #ifdef DEVELOPMENT_MODE
     // ── Hardware Simulation (replaces vLoraTask + vEnvironmentTask) ─────────
-    xTaskCreatePinnedToCore(vMockTask, "MockTask", 4096, NULL, 2, NULL, 1);
+    startTask(vMockTask, "MockTask", 4096, 2, NULL, 1);
     LOG_WARN("SETUP", "*** DEVELOPMENT_MODE: MockTask running, LoRa/ENV disabled ***");
 #else
     // ── Production Hardware Tasks ─────────────────────────────────────────────
     // vEnvironmentTask starts first — populates envMutex+envCache before
     // vLoraTask calls injectEnvironmentData().
-    xTaskCreatePinnedToCore(vEnvironmentTask, "EnvTask", 4096, NULL, 2, &g_taskHandles[HTASK_ENV], 1);
-    xTaskCreatePinnedToCore(vLoraTask, "LoRaTask", LORA_TASK_STACK_BYTES, NULL, 3, &g_taskHandles[HTASK_LORA], 1);
+    startTask(vEnvironmentTask, "EnvTask", 4096, 2, &g_taskHandles[HTASK_ENV], 1);
+    startTask(vLoraTask, "LoRaTask", LORA_TASK_STACK_BYTES, 3, &g_taskHandles[HTASK_LORA], 1);
 #endif
 
+    logBootReport(sdMounted, profileFromSD);
     LOG_INFO("SETUP", "System initialized. FreeRTOS scheduler running.");
 }
 
