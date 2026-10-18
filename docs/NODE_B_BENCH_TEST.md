@@ -52,6 +52,7 @@ radios or sensors.
    firmware must never ship with it). The same build is compiled by `tools/build_all.py` as `NodeB-BENCH`.
 2. Flash. The report line now reads `BENCH (simulated Node A and Node C, no radio)`, and
    `MockTask running, LoRa/ENV disabled` is logged.
+   In the stack audit at 60 s, `LORA` and `ENV` read `not running in this build` (the simulator replaces them).
 3. The simulator injects a dry-soil record every minute. Expect, in each cycle: the decision engine
    computes a deficit, queues an irrigation command, the simulator "runs the pump" for about 2 s and
    returns an acknowledgement, and the cycle is logged. Cloud lines (`CLOUD ... FAILED / retrying`) are

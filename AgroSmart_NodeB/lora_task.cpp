@@ -78,7 +78,11 @@ static volatile bool g_radioOnline      = false;  // set once LoRa.begin() has s
 
 bool loraCommandPathReady()
 {
+#ifdef DEVELOPMENT_MODE
+    return true;  // bench mode has no radio: the simulated Node C needs no freshness token
+#else
     return g_commandPathReady;
+#endif
 }
 
 bool loraRadioOnline()

@@ -569,7 +569,11 @@ void vHealthTask(void *pvParameters)
             const char *tn[HTASK_COUNT] = {"LORA", "UART", "DEC", "SD", "CLOUD", "ENV", "LED"};
             LOG_INFO("HEALTH", "── Stack Watermarks (60 s audit) ──");
             for (int i = 0; i < HTASK_COUNT; i++) {
-                LOG_INFO("HEALTH", "  %-6s : %u bytes free", tn[i], g_health.task_stack_min[i]);
+                if (g_taskHandles[i] == nullptr) {
+                    LOG_INFO("HEALTH", "  %-6s : not running in this build", tn[i]);
+                } else {
+                    LOG_INFO("HEALTH", "  %-6s : %u bytes free", tn[i], g_health.task_stack_min[i]);
+                }
             }
             healthLog(ERR_LEVEL_1_INFO, "Stack watermark audit complete");
         }

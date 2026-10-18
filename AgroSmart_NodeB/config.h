@@ -45,6 +45,9 @@
 // Pi Pico link: unexpected bytes are summarised at this interval instead of being logged one by one.
 #define PILINK_NOISE_REPORT_MS 10000
 
+// WiFi reconnect: log the first failure, then every 12th consecutive one.
+#define WIFI_FAIL_LOG_EVERY 12
+
 // Status-LED driver start-up retry: log the first miss, then every 12th (about a minute at 5 s per try).
 #define LED_INIT_LOG_EVERY 12
 

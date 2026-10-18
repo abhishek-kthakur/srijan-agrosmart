@@ -261,6 +261,8 @@ void vCloudTask(void *pvParameters)
 // ─────────────────────────────────────────────────────────────────────────────
 // ensureWiFi
 // ─────────────────────────────────────────────────────────────────────────────
+static uint32_t g_wifiFailures = 0;  // consecutive failed reconnects, for quieter logging
+
 static bool ensureWiFi(void)
 {
     if (WiFi.status() == WL_CONNECTED) {
@@ -268,7 +270,9 @@ static bool ensureWiFi(void)
         return true;
     }
     g_wifiConnected = false;
-    LOG_WARN("CLOUD", "WiFi dropped. Reconnecting...");
+    if (g_wifiFailures == 0) {
+        LOG_WARN("CLOUD", "WiFi not connected. Reconnecting...");
+    }
     WiFi.disconnect();
     WiFi.begin(WIFI_SSID, WIFI_PASS);
 
@@ -279,11 +283,18 @@ static bool ensureWiFi(void)
     }
 
     if (WiFi.status() == WL_CONNECTED) {
-        LOG_INFO("CLOUD", "WiFi reconnected. IP: %s", WiFi.localIP().toString().c_str());
+        LOG_INFO("CLOUD", "WiFi connected after %lu failed attempts. IP: %s", (unsigned long)g_wifiFailures,
+                 WiFi.localIP().toString().c_str());
+        g_wifiFailures  = 0;
         g_wifiConnected = true;
         return true;
     }
-    LOG_ERROR("CLOUD", "WiFi still down.");
+    g_wifiFailures++;
+    // First failure, then about once a minute: a network that is simply absent must not bury other messages.
+    if (g_wifiFailures == 1 || g_wifiFailures % WIFI_FAIL_LOG_EVERY == 0) {
+        LOG_ERROR("CLOUD", "WiFi still down (%lu failed attempts). Check the SSID and password in secrets.h.",
+                  (unsigned long)g_wifiFailures);
+    }
     return false;
 }
 
