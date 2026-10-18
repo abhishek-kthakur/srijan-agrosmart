@@ -43,7 +43,8 @@
 // #define BENCH_NO_LORA
 
 #ifdef BENCH_NO_LORA
-static void printBenchHelp() {
+static void printBenchHelp()
+{
     Serial.println("[BENCH] LoRa not connected — comms.cpp skipped for this build.");
     Serial.println("[BENCH] Send 'r' + Enter -> run a 2.0L test pump cycle (zone 1)");
     Serial.println("[BENCH] Send 's' + Enter -> force emergency stop");
@@ -66,7 +67,8 @@ static void printBenchHelp() {
 // exists. Config struct is built in setup() below.
 #define WDT_TIMEOUT_MS 5000
 
-void setup() {
+void setup()
+{
     Serial.begin(115200);
     delay(500);
 
@@ -76,8 +78,8 @@ void setup() {
     initDiagnostics();
 
     Serial.println("\n============================================");
-    Serial.printf(  "  %s — %s\n", PROJECT_NAME, NODE_ROLE);
-    Serial.printf(  "  Firmware %s | %s\n", FIRMWARE_VERSION, NODE_ID);
+    Serial.printf("  %s — %s\n", PROJECT_NAME, NODE_ROLE);
+    Serial.printf("  Firmware %s | %s\n", FIRMWARE_VERSION, NODE_ID);
     Serial.println("============================================\n");
 
     // Order matters: actuators before sensors before comms.
@@ -101,9 +103,9 @@ void setup() {
     // routines run fine within WDT_TIMEOUT_MS, but there's no reason
     // to let setup() itself race the same clock as the running loop.
     esp_task_wdt_config_t wdtConfig = {
-        .timeout_ms = WDT_TIMEOUT_MS,
-        .idle_core_mask = 0,      // don't subscribe the idle tasks, only loop()
-        .trigger_panic = true     // panic + reboot on timeout
+        .timeout_ms     = WDT_TIMEOUT_MS,
+        .idle_core_mask = 0,    // don't subscribe the idle tasks, only loop()
+        .trigger_panic  = true  // panic + reboot on timeout
     };
     // 3.x returns ESP_ERR_INVALID_STATE if the Arduino core already started the
     // TWDT: then reconfigure it instead of silently running with the default timeout.
@@ -112,7 +114,7 @@ void setup() {
     if (wdtErr != ESP_OK) {
         Serial.printf("[SETUP] WARNING: watchdog config failed (err=%d)\n", (int)wdtErr);
     }
-    wdtErr = esp_task_wdt_add(NULL);       // watch the current (loop) task
+    wdtErr = esp_task_wdt_add(NULL);  // watch the current (loop) task
     if (wdtErr != ESP_OK) {
         Serial.printf("[SETUP] WARNING: watchdog could not watch loop() (err=%d)\n", (int)wdtErr);
     } else {
@@ -122,7 +124,8 @@ void setup() {
     Serial.println("\n[SETUP] Node C ready. Listening for commands from Node B.\n");
 }
 
-void loop() {
+void loop()
+{
     tickActuators();
 
     // Heap health — outside the BENCH_NO_LORA branch so it's active in
@@ -145,9 +148,9 @@ void loop() {
                 NodeCCommand testCmd;
                 memset(&testCmd, 0, sizeof(testCmd));
                 strncpy(testCmd.command_id, "BENCH_TEST", sizeof(testCmd.command_id) - 1);
-                testCmd.target_volume_l = 2.0f;   // small test dose
-                testCmd.max_runtime_sec = 60;     // generous bench ceiling
-                testCmd.zone_id = 1;
+                testCmd.target_volume_l = 2.0f;  // small test dose
+                testCmd.max_runtime_sec = 60;    // generous bench ceiling
+                testCmd.zone_id         = 1;
                 if (!startPumpCycle(testCmd)) {
                     Serial.println("[BENCH] startPumpCycle() rejected the command.");
                 }
@@ -162,8 +165,7 @@ void loop() {
     if (popCompletedFeedback(fb)) {
         Serial.printf("[BENCH] Cycle result: status=0x%02X  volume=%.3fL  "
                       "flow=%.2fL/min  runtime=%us  batt=%.2fV\n",
-                      fb.status_flag, fb.delivered_volume_l, fb.flow_rate_lpm,
-                      fb.runtime_sec, fb.battery_voltage);
+                      fb.status_flag, fb.delivered_volume_l, fb.flow_rate_lpm, fb.runtime_sec, fb.battery_voltage);
     }
 
     static uint32_t lastBattPrintMs = 0;
@@ -175,6 +177,6 @@ void loop() {
     tickComms();
 #endif
 
-    esp_task_wdt_reset();   // "I'm alive" — must run every iteration or the
-                              // chip reboots within WDT_TIMEOUT_MS
+    esp_task_wdt_reset();  // "I'm alive" — must run every iteration or the
+                           // chip reboots within WDT_TIMEOUT_MS
 }

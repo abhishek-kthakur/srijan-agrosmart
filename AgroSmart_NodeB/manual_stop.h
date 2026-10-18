@@ -15,6 +15,6 @@
 // millis(); comparisons are wrap-safe (49-day rollover).
 // ═══════════════════════════════════════════════════════════════════════════
 
-void manualStopEngage(uint32_t now_ms, uint32_t hold_ms);   // (re)start the hold
-void manualStopRelease();                                    // operator override: allow auto again
-bool manualStopActive(uint32_t now_ms);                      // true while auto irrigation must stay blocked
+void manualStopEngage(uint32_t now_ms, uint32_t hold_ms);  // (re)start the hold
+void manualStopRelease();                                  // operator override: allow auto again
+bool manualStopActive(uint32_t now_ms);                    // true while auto irrigation must stay blocked

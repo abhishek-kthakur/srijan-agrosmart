@@ -15,9 +15,9 @@ static const SrijanCrypto SOFT = {srijan_soft_gcm_encrypt, srijan_soft_gcm_decry
 
 struct FakeStore {
     std::map<std::string, uint64_t> data;
-    bool fail_load = false;       // every load returns ERROR
-    bool fail_save = false;       // every save fails
-    int  saves = 0;
+    bool fail_load = false;  // every load returns ERROR
+    bool fail_save = false;  // every save fails
+    int saves      = 0;
 };
 
 static SrijanStoreResult fs_load(void *u, const char *key, uint64_t *v)
@@ -68,8 +68,8 @@ static uint8_t KEY_AB[16], KEY_BC[16], KEY_OTHER[16];
 static void init_keys()
 {
     for (int i = 0; i < 16; i++) {
-        KEY_AB[i] = (uint8_t)(0x10 + i);
-        KEY_BC[i] = (uint8_t)(0x90 + 3 * i);
+        KEY_AB[i]    = (uint8_t)(0x10 + i);
+        KEY_BC[i]    = (uint8_t)(0x90 + 3 * i);
         KEY_OTHER[i] = (uint8_t)(0x55 ^ i);
     }
 }
@@ -79,8 +79,8 @@ struct Frame {
     size_t n = 0;
 };
 
-static SrijanResult send(Node &from, uint8_t type, uint8_t flags, uint8_t to,
-                         const uint8_t *payload, size_t len, Frame *f)
+static SrijanResult send(Node &from, uint8_t type, uint8_t flags, uint8_t to, const uint8_t *payload, size_t len,
+                         Frame *f)
 {
     return srijan_seal(&from.ctx, type, flags, to, payload, len, f->b, sizeof f->b, &f->n);
 }
@@ -108,8 +108,7 @@ TEST(wire_format_matches_an_independent_openssl_reference)
     for (int i = 0; i < 10; i++) payload[i] = (uint8_t)i;
     Frame f;
     CHECK(send(a, 0x01, 0x00, SRIJAN_NODE_B, payload, 10, &f) == SRIJAN_OK);
-    static const char *REF1 =
-        "5302010a02000a000100000001000000170e88d2c7c9ce128e9bc910a10427e6df3b54dcc1fd3f37c644";
+    static const char *REF1 = "5302010a02000a000100000001000000170e88d2c7c9ce128e9bc910a10427e6df3b54dcc1fd3f37c644";
     char hex[2 * SRIJAN_MAX_FRAME + 1];
     for (size_t i = 0; i < f.n; i++) sprintf(hex + 2 * i, "%02x", f.b[i]);
     CHECK(strcmp(hex, REF1) == 0);
@@ -118,13 +117,12 @@ TEST(wire_format_matches_an_independent_openssl_reference)
     uint8_t keyA5[16];
     memset(keyA5, 0xA5, 16);
     Node b(SRIJAN_NODE_B);
-    b.flash.data["boot"] = 6;                      // so this boot is #7
+    b.flash.data["boot"] = 6;  // so this boot is #7
     CHECK(b.boot(NULL, keyA5));
     CHECK_EQ(b.ctx.boot_id, 7);
     b.ctx.next_seq = 300;
     CHECK(send(b, 0x02, SRIJAN_FLAG_EMERGENCY, SRIJAN_NODE_C, (const uint8_t *)"STOP", 4, &f) == SRIJAN_OK);
-    static const char *REF2 =
-        "530202020c040400070000002c0100003a65945c190ebbadd3ff8ad85cd5014e78559047";
+    static const char *REF2 = "530202020c040400070000002c0100003a65945c190ebbadd3ff8ad85cd5014e78559047";
     for (size_t i = 0; i < f.n; i++) sprintf(hex + 2 * i, "%02x", f.b[i]);
     CHECK(strcmp(hex, REF2) == 0);
 }
@@ -135,7 +133,7 @@ TEST(roundtrip_sensor_record_a_to_b)
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
     CHECK(a.boot(KEY_AB, NULL));
     CHECK(b.boot(KEY_AB, KEY_BC));
-    auto rec = bytes_of(91, 7);                    // size of MasterSensorRecord
+    auto rec = bytes_of(91, 7);  // size of MasterSensorRecord
     Frame f;
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, rec.data(), rec.size(), &f) == SRIJAN_OK);
     CHECK_EQ(f.n, 91 + SRIJAN_MIN_FRAME);
@@ -172,7 +170,8 @@ TEST(empty_and_maximum_payloads_work_and_oversize_is_refused)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     Frame f;
     SrijanMessage m;
     CHECK(send(a, 0x05, 0, SRIJAN_NODE_B, NULL, 0, &f) == SRIJAN_OK);
@@ -191,7 +190,8 @@ TEST(every_single_byte_change_is_rejected)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto rec = bytes_of(91, 7);
     Frame f;
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, rec.data(), rec.size(), &f) == SRIJAN_OK);
@@ -205,29 +205,30 @@ TEST(every_single_byte_change_is_rejected)
     }
     CHECK_EQ(b.ctx.stats.accepted, 0);
     SrijanMessage m;
-    CHECK(srijan_open(&b.ctx, f.b, f.n, &m) == SRIJAN_OK);     // the genuine frame still works
+    CHECK(srijan_open(&b.ctx, f.b, f.n, &m) == SRIJAN_OK);  // the genuine frame still works
 }
 
 TEST(header_fields_are_authenticated)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto rec = bytes_of(20, 4);
     Frame f;
     send(a, 0x01, 0x00, SRIJAN_NODE_B, rec.data(), rec.size(), &f);
     SrijanMessage m;
     Frame t = f;
-    t.b[2] = 0x02;                                  // pretend it is a pump command
+    t.b[2]  = 0x02;  // pretend it is a pump command
+    CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
+    t      = f;
+    t.b[5] = SRIJAN_FLAG_EMERGENCY;  // pretend it is an emergency
     CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
     t = f;
-    t.b[5] = SRIJAN_FLAG_EMERGENCY;                 // pretend it is an emergency
+    t.b[8] ^= 1;  // boot_id
     CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
     t = f;
-    t.b[8] ^= 1;                                    // boot_id
-    CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
-    t = f;
-    t.b[12] ^= 1;                                   // seq
+    t.b[12] ^= 1;  // seq
     CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
 }
 
@@ -235,7 +236,7 @@ TEST(wrong_key_and_unknown_links_are_rejected)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B), c(SRIJAN_NODE_C);
-    a.boot(KEY_OTHER, NULL);                        // A holds the wrong key
+    a.boot(KEY_OTHER, NULL);  // A holds the wrong key
     b.boot(KEY_AB, KEY_BC);
     c.boot(NULL, KEY_BC);
     auto rec = bytes_of(20, 4);
@@ -259,7 +260,9 @@ TEST(frames_for_other_nodes_are_ignored_quietly)
 {
     init_keys();
     Node b(SRIJAN_NODE_B), c(SRIJAN_NODE_C), a(SRIJAN_NODE_A);
-    b.boot(KEY_AB, KEY_BC); c.boot(NULL, KEY_BC); a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
+    c.boot(NULL, KEY_BC);
+    a.boot(KEY_AB, NULL);
     auto p = bytes_of(10, 1);
     Frame f;
     SrijanMessage m;
@@ -272,7 +275,8 @@ TEST(a_frame_cannot_be_reflected_back_or_cross_direction)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto p = bytes_of(30, 1);
     Frame f;
     SrijanMessage m;
@@ -281,8 +285,8 @@ TEST(a_frame_cannot_be_reflected_back_or_cross_direction)
     CHECK(srijan_open(&a.ctx, f.b, f.n, &m) == SRIJAN_ERR_NOT_FOR_ME);
     // Rewriting sender/receiver to turn an A->B frame into a B->A frame fails authentication.
     Frame t = f;
-    t.b[3] = SRIJAN_NODE_B;
-    t.b[4] = SRIJAN_NODE_A;
+    t.b[3]  = SRIJAN_NODE_B;
+    t.b[4]  = SRIJAN_NODE_A;
     CHECK(srijan_open(&a.ctx, t.b, t.n, &m) == SRIJAN_ERR_AUTH);
 }
 
@@ -290,17 +294,18 @@ TEST(replay_of_the_same_frame_is_rejected_and_gaps_are_fine)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto p = bytes_of(30, 1);
     Frame f1, f2, f3;
     SrijanMessage m;
-    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f1);   // seq 1
-    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f2);   // seq 2 (assume lost on air)
-    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f3);   // seq 3
+    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f1);  // seq 1
+    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f2);  // seq 2 (assume lost on air)
+    send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f3);  // seq 3
     CHECK(srijan_open(&b.ctx, f1.b, f1.n, &m) == SRIJAN_OK);
     CHECK(srijan_open(&b.ctx, f1.b, f1.n, &m) == SRIJAN_ERR_REPLAY);
-    CHECK(srijan_open(&b.ctx, f3.b, f3.n, &m) == SRIJAN_OK);    // skipping seq 2 is normal for LoRa
-    CHECK(srijan_open(&b.ctx, f2.b, f2.n, &m) == SRIJAN_ERR_REPLAY);   // late arrival of an older one
+    CHECK(srijan_open(&b.ctx, f3.b, f3.n, &m) == SRIJAN_OK);          // skipping seq 2 is normal for LoRa
+    CHECK(srijan_open(&b.ctx, f2.b, f2.n, &m) == SRIJAN_ERR_REPLAY);  // late arrival of an older one
     CHECK_EQ(b.ctx.stats.rejected_replay, 2);
 }
 
@@ -308,7 +313,8 @@ TEST(a_replayed_frame_reports_its_genuine_header_so_an_ack_can_be_resent)
 {
     init_keys();
     Node b(SRIJAN_NODE_B), c(SRIJAN_NODE_C);
-    b.boot(KEY_AB, KEY_BC); c.boot(NULL, KEY_BC);
+    b.boot(KEY_AB, KEY_BC);
+    c.boot(NULL, KEY_BC);
     auto cmd = bytes_of(31, 1);
     Frame f;
     SrijanMessage m;
@@ -316,11 +322,11 @@ TEST(a_replayed_frame_reports_its_genuine_header_so_an_ack_can_be_resent)
     CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_OK);
     uint32_t seq = m.seq;
     memset(&m, 0, sizeof m);
-    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_REPLAY);       // the retransmission
+    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_REPLAY);  // the retransmission
     CHECK_EQ(m.seq, seq);
     CHECK_EQ(m.type, SRIJAN_TYPE_COMMAND);
     CHECK_EQ(m.sender, SRIJAN_NODE_B);
-    CHECK_EQ(m.length, 0);                                               // never releases the payload again
+    CHECK_EQ(m.length, 0);  // never releases the payload again
     // A forged frame must NOT get this treatment: nothing is reported for an AUTH failure.
     Frame t = f;
     t.b[20] ^= 0x40;
@@ -344,7 +350,7 @@ TEST(boot_counter_increments_persistently_and_nonces_never_repeat)
             // nonce inputs are sender, receiver, boot_id, seq = header bytes 3,4,8..15
             std::string n((const char *)&f.b[3], 2);
             n += std::string((const char *)&f.b[8], 8);
-            CHECK(nonces.insert(n).second);                    // never seen before
+            CHECK(nonces.insert(n).second);  // never seen before
         }
     }
     CHECK_EQ(nonces.size(), 160);
@@ -375,11 +381,14 @@ TEST(newer_sender_boot_invalidates_all_older_frames)
     SrijanMessage m;
     a.boot(KEY_AB, NULL);
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &old1);
-    for (int i = 0; i < 5; i++) { Frame t; send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &t); }
-    a.boot(KEY_AB, NULL);                                       // A rebooted: seq restarts at 1
+    for (int i = 0; i < 5; i++) {
+        Frame t;
+        send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &t);
+    }
+    a.boot(KEY_AB, NULL);  // A rebooted: seq restarts at 1
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &new1);
-    CHECK(srijan_open(&b.ctx, new1.b, new1.n, &m) == SRIJAN_OK);   // seq 1 of boot 2 is accepted ...
-    CHECK(srijan_open(&b.ctx, old1.b, old1.n, &m) == SRIJAN_ERR_REPLAY);   // ... old boot is dead
+    CHECK(srijan_open(&b.ctx, new1.b, new1.n, &m) == SRIJAN_OK);          // seq 1 of boot 2 is accepted ...
+    CHECK(srijan_open(&b.ctx, old1.b, old1.n, &m) == SRIJAN_ERR_REPLAY);  // ... old boot is dead
 }
 
 TEST(command_replay_is_rejected_even_after_the_receiver_reboots)
@@ -393,11 +402,11 @@ TEST(command_replay_is_rejected_even_after_the_receiver_reboots)
     SrijanMessage m;
     send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &f);
     CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_OK);
-    c.boot(NULL, KEY_BC);                                       // Node C loses power and restarts
-    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_REPLAY);   // the captured command is dead
+    c.boot(NULL, KEY_BC);                                           // Node C loses power and restarts
+    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_REPLAY);  // the captured command is dead
     Frame f2;
     send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &f2);
-    CHECK(srijan_open(&c.ctx, f2.b, f2.n, &m) == SRIJAN_OK);    // a fresh command still works
+    CHECK(srijan_open(&c.ctx, f2.b, f2.n, &m) == SRIJAN_OK);  // a fresh command still works
 }
 
 TEST(old_boot_frames_stay_dead_after_receiver_reboot_even_for_sensor_data)
@@ -411,10 +420,10 @@ TEST(old_boot_frames_stay_dead_after_receiver_reboot_even_for_sensor_data)
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &stale);
     b.boot(KEY_AB, KEY_BC);
     srijan_open(&b.ctx, stale.b, stale.n, &m);
-    a.boot(KEY_AB, NULL);                                       // A restarts: boot 2
+    a.boot(KEY_AB, NULL);  // A restarts: boot 2
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &fresh);
     CHECK(srijan_open(&b.ctx, fresh.b, fresh.n, &m) == SRIJAN_OK);
-    b.boot(KEY_AB, KEY_BC);                                     // B restarts
+    b.boot(KEY_AB, KEY_BC);  // B restarts
     CHECK(srijan_open(&b.ctx, stale.b, stale.n, &m) == SRIJAN_ERR_REPLAY);
 }
 
@@ -430,8 +439,8 @@ TEST(flash_failure_on_a_command_fails_closed_but_never_blocks_an_emergency_stop)
     send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &f);
     send(b, SRIJAN_TYPE_COMMAND, SRIJAN_FLAG_EMERGENCY, SRIJAN_NODE_C, cmd.data(), 4, &stop);
     c.flash.fail_save = true;
-    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_STORE);        // pump stays off
-    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_OK);         // stop is always honoured
+    CHECK(srijan_open(&c.ctx, f.b, f.n, &m) == SRIJAN_ERR_STORE);  // pump stays off
+    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_OK);   // stop is always honoured
     CHECK(m.flags & SRIJAN_FLAG_EMERGENCY);
 }
 
@@ -445,16 +454,16 @@ TEST(an_emergency_stop_never_waits_for_a_flash_write_but_is_still_not_replayable
     Frame first, stop;
     SrijanMessage m;
     send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &first);
-    CHECK(srijan_open(&c.ctx, first.b, first.n, &m) == SRIJAN_OK);       // ordinary command: persisted
+    CHECK(srijan_open(&c.ctx, first.b, first.n, &m) == SRIJAN_OK);  // ordinary command: persisted
     int saves_before = c.flash.saves;
     send(b, SRIJAN_TYPE_COMMAND, SRIJAN_FLAG_EMERGENCY, SRIJAN_NODE_C, cmd.data(), 4, &stop);
     CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_OK);
-    CHECK_EQ(c.flash.saves, saves_before);                               // no flash write on the stop path
+    CHECK_EQ(c.flash.saves, saves_before);  // no flash write on the stop path
     CHECK(m.flags & SRIJAN_FLAG_EMERGENCY);
-    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_ERR_REPLAY); // still not replayable in this boot
+    CHECK(srijan_open(&c.ctx, stop.b, stop.n, &m) == SRIJAN_ERR_REPLAY);  // still not replayable in this boot
     Frame next;
     send(b, SRIJAN_TYPE_COMMAND, 0, SRIJAN_NODE_C, cmd.data(), cmd.size(), &next);
-    CHECK(srijan_open(&c.ctx, next.b, next.n, &m) == SRIJAN_OK);         // the next command makes the floor durable
+    CHECK(srijan_open(&c.ctx, next.b, next.n, &m) == SRIJAN_OK);  // the next command makes the floor durable
     CHECK(c.flash.saves > saves_before);
 }
 
@@ -479,21 +488,21 @@ TEST(a_node_that_cannot_persist_its_boot_counter_refuses_to_send)
     init_keys();
     Node a(SRIJAN_NODE_A);
     a.flash.fail_save = true;
-    CHECK(a.boot(KEY_AB, NULL));                                // init only reads; it can still start
+    CHECK(a.boot(KEY_AB, NULL));  // init only reads; it can still start
     auto p = bytes_of(10, 1);
     Frame f;
-    CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);   // first seal needs the save
+    CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);  // first seal needs the save
     CHECK(a.ctx.state == SRIJAN_STATE_FAULT);
-    a.flash.fail_save = false;                                  // even if flash recovers, this boot stays silent
+    a.flash.fail_save = false;  // even if flash recovers, this boot stays silent
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);
 
     Node a2(SRIJAN_NODE_A);
-    a2.flash.fail_load = true;                                  // unreadable counter: cannot prove freshness
+    a2.flash.fail_load = true;  // unreadable counter: cannot prove freshness
     CHECK(!a2.boot(KEY_AB, NULL));
     CHECK(send(a2, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_STATE);
 
     Node a3(SRIJAN_NODE_A);
-    a3.flash.data["boot"] = 0xFFFFFFFEull;                      // counter exhausted
+    a3.flash.data["boot"] = 0xFFFFFFFEull;  // counter exhausted
     CHECK(!a3.boot(KEY_AB, NULL));
 }
 
@@ -504,14 +513,14 @@ TEST(brownout_reboot_loops_cost_no_flash_writes_until_the_first_transmission)
     a.flash.data["boot"] = 41;
     for (int i = 0; i < 1000; i++) CHECK(a.boot(KEY_AB, NULL));  // 1000 resets before any packet
     CHECK_EQ(a.flash.saves, 0);
-    CHECK_EQ(a.flash.data["boot"], 41);                         // stored counter untouched
+    CHECK_EQ(a.flash.data["boot"], 41);  // stored counter untouched
     auto p = bytes_of(10, 1);
     Frame f;
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_OK);
-    CHECK_EQ(a.flash.saves, 1);                                 // exactly one write, before the first frame
+    CHECK_EQ(a.flash.saves, 1);  // exactly one write, before the first frame
     CHECK_EQ(a.flash.data["boot"], 42);
     for (int i = 0; i < 50; i++) send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f);
-    CHECK_EQ(a.flash.saves, 1);                                 // later frames never touch flash
+    CHECK_EQ(a.flash.saves, 1);  // later frames never touch flash
     CHECK_EQ(a.ctx.boot_id, 42);
 }
 
@@ -520,16 +529,16 @@ TEST(an_erased_node_starts_from_a_random_counter_not_from_one)
     init_keys();
     auto start_with = [](uint32_t seed) {
         SrijanContext ctx;
-        FakeStore flash;                                        // empty = brand new or erased
+        FakeStore flash;  // empty = brand new or erased
         SrijanStore st = as_store(&flash);
         CHECK(srijan_init(&ctx, SRIJAN_NODE_A, &SOFT, &st, seed));
         return ctx.boot_id;
     };
-    CHECK_EQ(start_with(0), 1);                                 // seed 0 is allowed (deterministic tests)
+    CHECK_EQ(start_with(0), 1);  // seed 0 is allowed (deterministic tests)
     CHECK(start_with(0x12345678u) == 0x12345679u);
-    CHECK(start_with(0xFFFFFFFFu) == 0x80000000u);              // masked to 31 bits, +1
-    CHECK(start_with(0x80000000u) == 1);                        // top bit dropped
-    for (uint32_t seed = 1; seed < 100000; seed += 997) {       // always leaves a huge headroom
+    CHECK(start_with(0xFFFFFFFFu) == 0x80000000u);         // masked to 31 bits, +1
+    CHECK(start_with(0x80000000u) == 1);                   // top bit dropped
+    for (uint32_t seed = 1; seed < 100000; seed += 997) {  // always leaves a huge headroom
         uint32_t b = start_with(seed * 40009u);
         CHECK(b >= 1 && b <= 0x80000000u);
     }
@@ -537,7 +546,7 @@ TEST(an_erased_node_starts_from_a_random_counter_not_from_one)
     SrijanContext ctx;
     FakeStore flash;
     flash.data["boot"] = 99;
-    SrijanStore st = as_store(&flash);
+    SrijanStore st     = as_store(&flash);
     CHECK(srijan_init(&ctx, SRIJAN_NODE_A, &SOFT, &st, 0xDEADBEEFu));
     CHECK_EQ(ctx.boot_id, 100);
 }
@@ -548,7 +557,7 @@ TEST(secure_zero_clears_memory)
     memset(buf, 0xA5, sizeof buf);
     srijan_secure_zero(buf, sizeof buf);
     for (size_t i = 0; i < sizeof buf; i++) CHECK_EQ(buf[i], 0);
-    srijan_secure_zero(buf, 0);                                 // zero length is harmless
+    srijan_secure_zero(buf, 0);  // zero length is harmless
 }
 
 TEST(sequence_exhaustion_is_refused_not_wrapped)
@@ -557,7 +566,7 @@ TEST(sequence_exhaustion_is_refused_not_wrapped)
     Node a(SRIJAN_NODE_A);
     a.boot(KEY_AB, NULL);
     a.ctx.next_seq = 0xFFFFFFFEu;
-    auto p = bytes_of(10, 1);
+    auto p         = bytes_of(10, 1);
     Frame f;
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_OK);
     CHECK(send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f) == SRIJAN_ERR_SEQ_EXHAUSTED);
@@ -573,70 +582,80 @@ TEST(small_output_buffer_and_bad_arguments_are_handled)
     size_t n = 0;
     CHECK(srijan_seal(&a.ctx, 1, 0, SRIJAN_NODE_B, p.data(), p.size(), out, sizeof out, &n) == SRIJAN_ERR_TOO_BIG);
     CHECK(srijan_seal(&a.ctx, 1, 0, SRIJAN_NODE_B, NULL, 5, out, sizeof out, &n) != SRIJAN_OK);
-    CHECK_EQ(a.ctx.next_seq, 1);                                // failed seals consume no sequence number
+    CHECK_EQ(a.ctx.next_seq, 1);  // failed seals consume no sequence number
 }
 
 TEST(malformed_frames_are_rejected_without_touching_state)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto p = bytes_of(30, 1);
     Frame f;
     SrijanMessage m;
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &f);
     CHECK(srijan_open(&b.ctx, f.b, 0, &m) == SRIJAN_ERR_FORMAT);
     CHECK(srijan_open(&b.ctx, f.b, SRIJAN_MIN_FRAME - 1, &m) == SRIJAN_ERR_FORMAT);
-    CHECK(srijan_open(&b.ctx, f.b, f.n - 1, &m) == SRIJAN_ERR_FORMAT);     // length field disagrees
+    CHECK(srijan_open(&b.ctx, f.b, f.n - 1, &m) == SRIJAN_ERR_FORMAT);  // length field disagrees
     CHECK(srijan_open(&b.ctx, NULL, 50, &m) == SRIJAN_ERR_FORMAT);
     Frame t = f;
-    t.b[0] = 0x00;
+    t.b[0]  = 0x00;
     CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_FORMAT);
-    t = f;
-    t.b[1] = 1;                                                 // old protocol version
+    t      = f;
+    t.b[1] = 1;  // old protocol version
     CHECK(srijan_open(&b.ctx, t.b, t.n, &m) == SRIJAN_ERR_FORMAT);
     uint8_t huge[SRIJAN_MAX_FRAME + 10] = {0};
     CHECK(srijan_open(&b.ctx, huge, sizeof huge, &m) == SRIJAN_ERR_FORMAT);
     CHECK_EQ(b.ctx.stats.accepted, 0);
-    CHECK(srijan_open(&b.ctx, f.b, f.n, &m) == SRIJAN_OK);                 // still works afterwards
+    CHECK(srijan_open(&b.ctx, f.b, f.n, &m) == SRIJAN_OK);  // still works afterwards
 }
 
 TEST(senders_are_tracked_independently)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B), c(SRIJAN_NODE_C);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC); c.boot(NULL, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
+    c.boot(NULL, KEY_BC);
     auto p = bytes_of(20, 1);
     Frame fa, fc;
     SrijanMessage m;
-    for (int i = 0; i < 5; i++) send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &fa);   // A at seq 5
+    for (int i = 0; i < 5; i++) send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &fa);  // A at seq 5
     send(c, 0x05, 0, SRIJAN_NODE_B, p.data(), p.size(), &fc);                              // C at seq 1
     CHECK(srijan_open(&b.ctx, fa.b, fa.n, &m) == SRIJAN_OK);
-    CHECK(srijan_open(&b.ctx, fc.b, fc.n, &m) == SRIJAN_OK);    // C's seq 1 is not judged against A's 5
+    CHECK(srijan_open(&b.ctx, fc.b, fc.n, &m) == SRIJAN_OK);  // C's seq 1 is not judged against A's 5
 }
 
 TEST(random_garbage_and_mutated_frames_are_never_accepted_and_never_crash)
 {
     init_keys();
     Node a(SRIJAN_NODE_A), b(SRIJAN_NODE_B);
-    a.boot(KEY_AB, NULL); b.boot(KEY_AB, KEY_BC);
+    a.boot(KEY_AB, NULL);
+    b.boot(KEY_AB, KEY_BC);
     auto p = bytes_of(91, 7);
     Frame good;
     send(a, 0x01, 0, SRIJAN_NODE_B, p.data(), p.size(), &good);
 
     uint32_t s = 12345;
-    auto rnd = [&s]() { s = s * 1664525u + 1013904223u; return s >> 8; };
+    auto rnd   = [&s]() {
+        s = s * 1664525u + 1013904223u;
+        return s >> 8;
+    };
     for (int i = 0; i < 20000; i++) {
         Frame t;
         t.n = rnd() % (SRIJAN_MAX_FRAME + 40);
         for (size_t k = 0; k < t.n && k < sizeof t.b; k++) t.b[k] = (uint8_t)rnd();
         if (t.n > sizeof t.b) t.n = sizeof t.b;
-        if (i % 2 == 0 && t.n >= 2) { t.b[0] = SRIJAN_MAGIC; t.b[1] = SRIJAN_VERSION; }
+        if (i % 2 == 0 && t.n >= 2) {
+            t.b[0] = SRIJAN_MAGIC;
+            t.b[1] = SRIJAN_VERSION;
+        }
         SrijanMessage m;
         CHECK(srijan_open(&b.ctx, t.b, t.n, &m) != SRIJAN_OK);
     }
-    for (int i = 0; i < 5000; i++) {                            // valid frame with a few random bytes changed
-        Frame t = good;
+    for (int i = 0; i < 5000; i++) {  // valid frame with a few random bytes changed
+        Frame t   = good;
         int flips = 1 + (int)(rnd() % 3);
         for (int k = 0; k < flips; k++) t.b[rnd() % t.n] ^= (uint8_t)(1 + rnd() % 255);
         SrijanMessage m;
@@ -656,7 +675,7 @@ TEST(the_all_zero_placeholder_key_is_refused)
     auto p = bytes_of(10, 1);
     Frame f;
     SrijanResult r = srijan_seal(&ctx, 1, 0, SRIJAN_NODE_B, p.data(), p.size(), f.b, sizeof f.b, &f.n);
-    CHECK(r == SRIJAN_ERR_NO_KEY);                              // cannot seal with an unprovisioned link
+    CHECK(r == SRIJAN_ERR_NO_KEY);  // cannot seal with an unprovisioned link
     init_keys();
     CHECK(srijan_set_key(&ctx, SRIJAN_LINK_A_B, KEY_AB));
 }

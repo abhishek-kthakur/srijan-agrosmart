@@ -61,9 +61,9 @@
 //     (deliberately 0 in DEVELOPMENT_MODE's default profile) — impractical
 //     to exercise in a single quick pass tonight.
 // ─────────────────────────────────────────────────────────────────────────────
-#define MOCK_SCENARIO_HAPPY_PATH   0   // VWC=12.5%, no rain, HEALTH_OK — irrigates every cycle
-#define MOCK_SCENARIO_RAIN_LOCK    1   // Field already saturated — must BLOCK, reason=RAIN_LOCK
-#define MOCK_SCENARIO_SENSOR_FAULT 2   // health_flag set — must BLOCK, reason=SENSOR_FAULT
+#define MOCK_SCENARIO_HAPPY_PATH   0  // VWC=12.5%, no rain, HEALTH_OK — irrigates every cycle
+#define MOCK_SCENARIO_RAIN_LOCK    1  // Field already saturated — must BLOCK, reason=RAIN_LOCK
+#define MOCK_SCENARIO_SENSOR_FAULT 2  // health_flag set — must BLOCK, reason=SENSOR_FAULT
 
 // ⚠️ SET THIS, REFLASH, TEST ONE SCENARIO AT A TIME. REVERT TO 0 BEFORE FIELD TEST. ⚠️
 #define MOCK_SCENARIO MOCK_SCENARIO_HAPPY_PATH
@@ -91,7 +91,8 @@ static const uint32_t CMD_POLL_WAIT_MS = 600UL;
 
 // Returns a monotonically increasing epoch derived from millis() so the
 // Decision Engine's daily-limit rollover and SD date logic behave naturally.
-static inline uint32_t mockEpoch(void) {
+static inline uint32_t mockEpoch(void)
+{
     return MOCK_BASE_EPOCH + (millis() / 1000UL);
 }
 
@@ -99,7 +100,8 @@ static inline uint32_t mockEpoch(void) {
 // vMockTask
 // ─────────────────────────────────────────────────────────────────────────────
 
-void vMockTask(void* pvParameters) {
+void vMockTask(void *pvParameters)
+{
     (void)pvParameters;
 
     LOG_INFO("MOCK", "*** DEVELOPMENT_MODE ACTIVE — hardware simulation running ***");
@@ -133,12 +135,13 @@ void vMockTask(void* pvParameters) {
         // Primary key — must be unique per record, matches pattern used by
         // the real UART task so decision_task / cloud_task see no difference.
         // bootToken (random) + sequence guarantees uniqueness across reboots
-        snprintf(rec.record_id, sizeof(rec.record_id), "REC_%08lX_%04lu", (unsigned long)bootToken, (unsigned long)sequence);
+        snprintf(rec.record_id, sizeof(rec.record_id), "REC_%08lX_%04lu", (unsigned long)bootToken,
+                 (unsigned long)sequence);
 
-        rec.timestamp_epoch  = now;
-        rec.boot_time_ms     = millis();
-        rec.record_sequence  = sequence;
-        rec.timestamp_valid  = 1;   // Non-zero → decision_task updates current_epoch
+        rec.timestamp_epoch = now;
+        rec.boot_time_ms    = millis();
+        rec.record_sequence = sequence;
+        rec.timestamp_valid = 1;  // Non-zero → decision_task updates current_epoch
 
         // ── Soil parameters (Node A RS-485 sensor) ──────────────────────────
         // Base case (VWC 12.5%) is deliberately well below the deficit
@@ -148,26 +151,26 @@ void vMockTask(void* pvParameters) {
         //   RAW   = 72 * 0.50            = 36 mm
         //   gate  = RAW + ACTIVATION_MARGIN_MM = 38 mm
         //   deficit at 12.5% VWC = (0.32 - 0.125) * 400 = 78 mm  → TRIGGERS
-        rec.vwc_percent  = 12.5f;
-        rec.soil_temp    = 24.0f;
-        rec.ec           = 1.2f;
-        rec.ph           = 6.8f;
-        rec.nitrogen     = 45.0f;
-        rec.phosphorus   = 30.0f;
-        rec.potassium    = 180.0f;
+        rec.vwc_percent = 12.5f;
+        rec.soil_temp   = 24.0f;
+        rec.ec          = 1.2f;
+        rec.ph          = 6.8f;
+        rec.nitrogen    = 45.0f;
+        rec.phosphorus  = 30.0f;
+        rec.potassium   = 180.0f;
 
         // ── GPS (Node A NEO-M8N — not available in simulation) ──────────────
-        rec.gps_valid  = 0;
-        rec.latitude   = 0.0f;
-        rec.longitude  = 0.0f;
+        rec.gps_valid = 0;
+        rec.latitude  = 0.0f;
+        rec.longitude = 0.0f;
 
         // ── Local environment (Node B I2C — BMP280 + SEN0575) ───────────────
-        rec.air_temp  = 32.0f;
-        rec.humidity  = 40.0f;   // Validated by decision_task: must be 0–100
-        rec.pressure  = 1013.25f;
-        rec.rainfall  = 0.0f;    // Zero ensures rain_lock gate does NOT fire
+        rec.air_temp = 32.0f;
+        rec.humidity = 40.0f;  // Validated by decision_task: must be 0–100
+        rec.pressure = 1013.25f;
+        rec.rainfall = 0.0f;  // Zero ensures rain_lock gate does NOT fire
 
-        rec.health_flag = HEALTH_OK;   // Must be 0x00 or decision bails early
+        rec.health_flag = HEALTH_OK;  // Must be 0x00 or decision bails early
 
         // ── Safety gate scenario overrides — see MOCK_SCENARIO above ────────
 #if MOCK_SCENARIO == MOCK_SCENARIO_RAIN_LOCK
@@ -187,10 +190,10 @@ void vMockTask(void* pvParameters) {
                          "every cycle ***");
 #endif
 
-        LOG_INFO("MOCK", "Injecting record #%lu | id=%s | VWC=%.1f%% | AirT=%.1fC | "
-                         "rainfall=%.1fmm | health_flag=0x%02X",
-                         (unsigned long)sequence, rec.record_id,
-                         rec.vwc_percent, rec.air_temp, rec.rainfall, rec.health_flag);
+        LOG_INFO("MOCK",
+                 "Injecting record #%lu | id=%s | VWC=%.1f%% | AirT=%.1fC | "
+                 "rainfall=%.1fmm | health_flag=0x%02X",
+                 (unsigned long)sequence, rec.record_id, rec.vwc_percent, rec.air_temp, rec.rainfall, rec.health_flag);
 
         // sensorQueue — P1 policy (FMEA): brief wait, then drop newest if full.
         // As the injector we accept losing our own newest sample; the next
@@ -215,11 +218,9 @@ void vMockTask(void* pvParameters) {
         // Non-blocking receive — if the Decision Engine did not issue a command
         // (e.g. deficit was below threshold), we skip the ACK simulation
         // entirely and move straight to the next injection cycle.
-        if (commandQueue != nullptr &&
-            xQueueReceive(commandQueue, &cmd, pdMS_TO_TICKS(200)) == pdPASS) {
-
-            LOG_INFO("MOCK", "Node C received command: id=%s | target=%.1f L | max=%u s",
-                     cmd.command_id, cmd.target_volume_l, cmd.max_runtime_sec);
+        if (commandQueue != nullptr && xQueueReceive(commandQueue, &cmd, pdMS_TO_TICKS(200)) == pdPASS) {
+            LOG_INFO("MOCK", "Node C received command: id=%s | target=%.1f L | max=%u s", cmd.command_id,
+                     cmd.target_volume_l, cmd.max_runtime_sec);
 
             // Simulate pump running (physical delay)
             vTaskDelay(pdMS_TO_TICKS(2000));
@@ -235,14 +236,14 @@ void vMockTask(void* pvParameters) {
 
             // Compute runtime: clamp to max_runtime_sec so the mock doesn't
             // report an impossible runtime for large volumes.
-            float runtime_f = (cmd.target_volume_l / MOCK_FLOW_RATE_LPM) * 60.0f;
+            float runtime_f      = (cmd.target_volume_l / MOCK_FLOW_RATE_LPM) * 60.0f;
             feedback.runtime_sec = (uint16_t)fminf(runtime_f, (float)cmd.max_runtime_sec);
 
             // NODEC_PUMP_STOPPED (0x02): pump completed its run cleanly.
             feedback.status_flag = NODEC_PUMP_STOPPED;
 
-            LOG_INFO("MOCK", "Node C ACK: delivered=%.1f L | runtime=%u s",
-                     feedback.delivered_volume_l, feedback.runtime_sec);
+            LOG_INFO("MOCK", "Node C ACK: delivered=%.1f L | runtime=%u s", feedback.delivered_volume_l,
+                     feedback.runtime_sec);
 
             // feedbackQueue — P0 policy (FMEA): block indefinitely, NEVER drop.
             // Irrigation audit integrity depends on this reaching decision_task.
@@ -271,8 +272,8 @@ void vMockTask(void* pvParameters) {
         // comfortably inside their real timeouts.
         // =====================================================================
         LOG_INFO("MOCK", "Next injection in %lu ms", (unsigned long)SENSOR_POLL_INTERVAL_MS);
-        const uint32_t MOCK_PING_INTERVAL_MS = 5000UL;   // well under HTASK_LORA's 15000ms timeout
-        uint32_t waited = 0;
+        const uint32_t MOCK_PING_INTERVAL_MS = 5000UL;  // well under HTASK_LORA's 15000ms timeout
+        uint32_t waited                      = 0;
         while (waited < SENSOR_POLL_INTERVAL_MS) {
             uint32_t chunk = SENSOR_POLL_INTERVAL_MS - waited;
             if (chunk > MOCK_PING_INTERVAL_MS) chunk = MOCK_PING_INTERVAL_MS;
@@ -285,4 +286,4 @@ void vMockTask(void* pvParameters) {
     }
 }
 
-#endif // DEVELOPMENT_MODE
+#endif  // DEVELOPMENT_MODE

@@ -26,8 +26,8 @@
 
 // ── Node C: issues and checks tokens ────────────────────────────────────────
 struct ChallengeIssuer {
-    uint32_t current;     // token in the most recent heartbeat (never 0)
-    uint32_t previous;    // token in the heartbeat before it (0 = none yet, which is never valid)
+    uint32_t current;   // token in the most recent heartbeat (never 0)
+    uint32_t previous;  // token in the heartbeat before it (0 = none yet, which is never valid)
 };
 
 // `random` must come from a hardware random number generator.
@@ -44,7 +44,7 @@ bool challenge_issuer_accepts(const ChallengeIssuer *c, uint32_t token);
 struct ChallengeHolder {
     uint32_t token;
     uint32_t heard_ms;
-    uint8_t  have;
+    uint8_t have;
 };
 
 void challenge_holder_init(ChallengeHolder *h);
@@ -53,5 +53,4 @@ void challenge_holder_init(ChallengeHolder *h);
 void challenge_holder_update(ChallengeHolder *h, uint32_t token, uint32_t now_ms);
 
 // Fetch the token if one was heard no more than `max_age_ms` ago (millis() wrap-safe).
-bool challenge_holder_get(const ChallengeHolder *h, uint32_t now_ms, uint32_t max_age_ms,
-                          uint32_t *token);
+bool challenge_holder_get(const ChallengeHolder *h, uint32_t now_ms, uint32_t max_age_ms, uint32_t *token);

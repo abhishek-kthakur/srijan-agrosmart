@@ -36,28 +36,22 @@ extern FarmProfile activeProfile;
 static void handlePiLinkCommand(uint8_t cmd)
 {
     switch (cmd) {
-
         case PILINK_CMD_IRRIGATE_NOW: {
             // The operator explicitly wants water: lift the sticky ESTOP block.
             manualStopRelease();
             NodeCCommand manualCmd{};
-            snprintf(manualCmd.command_id, sizeof(manualCmd.command_id),
-                     "CMD_MANUAL_%08lX", (unsigned long)millis());
-            manualCmd.target_volume_l = (activeProfile.max_dose_l > 0.0f)
-                                        ? activeProfile.max_dose_l : 500.0f;
+            snprintf(manualCmd.command_id, sizeof(manualCmd.command_id), "CMD_MANUAL_%08lX", (unsigned long)millis());
+            manualCmd.target_volume_l = (activeProfile.max_dose_l > 0.0f) ? activeProfile.max_dose_l : 500.0f;
             manualCmd.max_runtime_sec = MAX_IRRIGATION_RUNTIME_SEC;
             manualCmd.zone_id         = 1;
 
-            if (commandQueue != nullptr &&
-                xQueueSend(commandQueue, &manualCmd, pdMS_TO_TICKS(100)) == pdPASS)
-            {
+            if (commandQueue != nullptr && xQueueSend(commandQueue, &manualCmd, pdMS_TO_TICKS(100)) == pdPASS) {
                 LOG_INFO("UART", "Pi Pico: MANUAL IRRIGATE queued");
                 SystemEventLog entry{};
                 entry.severity     = ERR_LEVEL_1_INFO;
                 entry.boot_time_ms = (uint32_t)millis();
-                strncpy(entry.source,  "UART_TASK",  sizeof(entry.source)  - 1);
-                strncpy(entry.message, "Manual irrigate from display",
-                        sizeof(entry.message) - 1);
+                strncpy(entry.source, "UART_TASK", sizeof(entry.source) - 1);
+                strncpy(entry.message, "Manual irrigate from display", sizeof(entry.message) - 1);
                 pushLog(entry);
             } else {
                 LOG_WARN("UART", "Pi Pico: MANUAL IRRIGATE — commandQueue full, dropped");
@@ -69,22 +63,19 @@ static void handlePiLinkCommand(uint8_t cmd)
             // Latch first: even if the radio is busy, auto irrigation must not restart.
             manualStopEngage((uint32_t)millis(), (uint32_t)MANUAL_STOP_HOLD_MIN * 60000UL);
             NodeCCommand stopCmd{};
-            snprintf(stopCmd.command_id, sizeof(stopCmd.command_id),
-                     "CMD_ESTOP_%08lX", (unsigned long)millis());
-            stopCmd.target_volume_l = -1.0f;   // sentinel: emergency stop
+            snprintf(stopCmd.command_id, sizeof(stopCmd.command_id), "CMD_ESTOP_%08lX", (unsigned long)millis());
+            stopCmd.target_volume_l = -1.0f;  // sentinel: emergency stop
             stopCmd.max_runtime_sec = 0;
-            stopCmd.zone_id         = 0xFF;    // broadcast all zones
+            stopCmd.zone_id         = 0xFF;  // broadcast all zones
 
-            if (commandQueue != nullptr)
-                xQueueSend(commandQueue, &stopCmd, pdMS_TO_TICKS(100));
+            if (commandQueue != nullptr) xQueueSend(commandQueue, &stopCmd, pdMS_TO_TICKS(100));
 
             LOG_INFO("UART", "Pi Pico: EMERGENCY STOP queued");
             SystemEventLog entry{};
             entry.severity     = ERR_LEVEL_3_CRITICAL;
             entry.boot_time_ms = (uint32_t)millis();
-            strncpy(entry.source,  "UART_TASK",  sizeof(entry.source)  - 1);
-            strncpy(entry.message, "EMERGENCY STOP from display",
-                    sizeof(entry.message) - 1);
+            strncpy(entry.source, "UART_TASK", sizeof(entry.source) - 1);
+            strncpy(entry.message, "EMERGENCY STOP from display", sizeof(entry.message) - 1);
             pushLog(entry);
             break;
         }
@@ -97,9 +88,7 @@ static void handlePiLinkCommand(uint8_t cmd)
             LOG_INFO("UART", "Pi Pico: STATUS REQUEST — config packet sent");
             break;
 
-        default:
-            LOG_WARN("UART", "Pi Pico: unknown command 0x%02X — ignored", cmd);
-            break;
+        default: LOG_WARN("UART", "Pi Pico: unknown command 0x%02X — ignored", cmd); break;
     }
 }
 
@@ -110,8 +99,8 @@ void vUartTask(void *pvParameters)
 {
     // Serial2 is opened once in setup() (Agrosmart_nodeB.ino) before any
     // task starts — do not re-begin() it here, this task only reads it.
-    LOG_INFO("UART", "Serial2 (Pi Pico link) ready at %d baud (RX=GPIO%d TX=GPIO%d)",
-             PILINK_BAUD, PILINK_RX_PIN, PILINK_TX_PIN);
+    LOG_INFO("UART", "Serial2 (Pi Pico link) ready at %d baud (RX=GPIO%d TX=GPIO%d)", PILINK_BAUD, PILINK_RX_PIN,
+             PILINK_TX_PIN);
 
     for (;;) {
         healthPing(HTASK_UART);

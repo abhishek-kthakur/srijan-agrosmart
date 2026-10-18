@@ -30,4 +30,4 @@ void injectEnvironmentData(float &air_temp, float &pressure, float &rainfall);
 // (Node A's timestamp absent) to keep Node B records time-stamped correctly.
 uint32_t getNodeBEpoch();
 
-#endif // ENVIRONMENT_TASK_H
+#endif  // ENVIRONMENT_TASK_H

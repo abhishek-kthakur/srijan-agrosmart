@@ -35,4 +35,4 @@ float readBatteryVoltage();
 // be surfaced in a future NodeCStatus/health field.
 bool isBatteryMonitorOk();
 
-#endif // SENSORS_H
+#endif  // SENSORS_H

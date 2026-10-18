@@ -47,12 +47,12 @@ static_assert(LED_UPDATE_PERIOD_MS == LED_TICK_MS, "led_logic patterns are defin
 #define PCA_MODE1         0x00
 #define PCA_MODE2         0x01
 #define PCA_PRESCALE      0xFE
-#define PCA_LED0_ON_L     0x06   // 4 bytes per channel: ON_L, ON_H, OFF_L, OFF_H
+#define PCA_LED0_ON_L     0x06  // 4 bytes per channel: ON_L, ON_H, OFF_L, OFF_H
 #define PCA_MODE1_SLEEP   0x10
-#define PCA_MODE1_AI      0x20   // register address auto-increment
+#define PCA_MODE1_AI      0x20  // register address auto-increment
 #define PCA_MODE1_RESTART 0x80
-#define PCA_MODE2_TOTEM   0x04   // push-pull outputs
-#define PCA_FULL_BIT      0x10   // bit 4 of ON_H / OFF_H: channel fully on / fully off
+#define PCA_MODE2_TOTEM   0x04  // push-pull outputs
+#define PCA_FULL_BIT      0x10  // bit 4 of ON_H / OFF_H: channel fully on / fully off
 
 #define LED_TOTAL_CHANNELS (LED_COUNT * LED_CHANNELS_PER_LED)
 
@@ -72,7 +72,7 @@ static void pcaWrite(uint8_t reg, uint8_t val)
 // Returns 0xFF if the chip does not answer (the chip's own MODE1 is never 0xFF after init).
 static uint8_t pcaRead(uint8_t reg)
 {
-    if (!lockI2C1(50)) return 0x00;                 // bus busy: do not report a fault
+    if (!lockI2C1(50)) return 0x00;  // bus busy: do not report a fault
     Wire1.beginTransmission(LED_PCA9685_ADDR);
     Wire1.write(reg);
     Wire1.endTransmission(false);
@@ -90,15 +90,21 @@ static bool pcaWriteAll(const uint16_t duty[LED_TOTAL_CHANNELS])
     Wire1.write((uint8_t)PCA_LED0_ON_L);
     for (int ch = 0; ch < LED_TOTAL_CHANNELS; ch++) {
         const uint16_t d = duty[ch];
-        if (d >= LED_PWM_MAX) {                     // fully on
-            Wire1.write((uint8_t)0x00); Wire1.write((uint8_t)PCA_FULL_BIT);
-            Wire1.write((uint8_t)0x00); Wire1.write((uint8_t)0x00);
-        } else if (d == 0) {                        // fully off
-            Wire1.write((uint8_t)0x00); Wire1.write((uint8_t)0x00);
-            Wire1.write((uint8_t)0x00); Wire1.write((uint8_t)PCA_FULL_BIT);
-        } else {                                    // PWM: on at count 0, off at count `d`
-            Wire1.write((uint8_t)0x00); Wire1.write((uint8_t)0x00);
-            Wire1.write((uint8_t)(d & 0xFF)); Wire1.write((uint8_t)(d >> 8));
+        if (d >= LED_PWM_MAX) {  // fully on
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)PCA_FULL_BIT);
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)0x00);
+        } else if (d == 0) {  // fully off
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)PCA_FULL_BIT);
+        } else {  // PWM: on at count 0, off at count `d`
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)0x00);
+            Wire1.write((uint8_t)(d & 0xFF));
+            Wire1.write((uint8_t)(d >> 8));
         }
     }
     bool ok = (Wire1.endTransmission() == 0);
@@ -124,10 +130,10 @@ static bool pcaInit()
     unlockI2C1();
     if (!present) return false;
 
-    pcaWrite(PCA_MODE1, PCA_MODE1_SLEEP | PCA_MODE1_AI);   // sleep: the prescaler can only change asleep
-    pcaWrite(PCA_PRESCALE, 5);                             // round(25 MHz / (4096 x 1000 Hz)) - 1 = 5
+    pcaWrite(PCA_MODE1, PCA_MODE1_SLEEP | PCA_MODE1_AI);  // sleep: the prescaler can only change asleep
+    pcaWrite(PCA_PRESCALE, 5);                            // round(25 MHz / (4096 x 1000 Hz)) - 1 = 5
     pcaWrite(PCA_MODE2, PCA_MODE2_TOTEM);
-    pcaWrite(PCA_MODE1, PCA_MODE1_AI);                     // wake
+    pcaWrite(PCA_MODE1, PCA_MODE1_AI);  // wake
     delayMicroseconds(500);
     pcaWrite(PCA_MODE1, PCA_MODE1_RESTART | PCA_MODE1_AI);
     return pcaAllDark();
@@ -140,7 +146,7 @@ static LedInputs gatherInputs(const SystemHealthState &h)
 {
     LedInputs in;
     memset(&in, 0, sizeof(in));
-    in.any_fault      = (h.global_health_flag != 0);
+    in.any_fault = (h.global_health_flag != 0);
     // nodec_status_flag is a NodeCStatus VALUE, not a bit mask: compare for equality.
     in.actuator_fault = h.node_c_alive && (h.nodec_status_flag == NODEC_HARDWARE_FAULT);
     in.heap_warn      = (h.heap_severity >= HEAP_WARN);
@@ -174,8 +180,8 @@ void vLedTask(void *pvParameters)
 {
     (void)pvParameters;
 
-    LOG_INFO("LED", "Task starting: PCA9685 on Wire1 (SDA=%d SCL=%d), 3 RGB LEDs, %s polarity",
-             I2C1_SDA_PIN, I2C1_SCL_PIN, LED_COMMON_ANODE ? "common-anode" : "common-cathode");
+    LOG_INFO("LED", "Task starting: PCA9685 on Wire1 (SDA=%d SCL=%d), 3 RGB LEDs, %s polarity", I2C1_SDA_PIN,
+             I2C1_SCL_PIN, LED_COMMON_ANODE ? "common-anode" : "common-cathode");
     // Wire1 is begun once, centrally, in setup() - not here.
 
     bool pcaReady = false;
@@ -191,39 +197,39 @@ void vLedTask(void *pvParameters)
     LOG_INFO("LED", "PCA9685 online. Status LEDs active.");
 
     LedState state[LED_COUNT];
-    memset(state, 0, sizeof(state));              // all PAT_OFF until the first health poll
+    memset(state, 0, sizeof(state));  // all PAT_OFF until the first health poll
     uint16_t lastDuty[LED_TOTAL_CHANNELS];
-    memset(lastDuty, 0xFF, sizeof(lastDuty));     // impossible values: the first pass always writes
+    memset(lastDuty, 0xFF, sizeof(lastDuty));  // impossible values: the first pass always writes
 
-    uint32_t tick = 0;
+    uint32_t tick       = 0;
     uint32_t lastPollMs = 0;
-    bool firstPoll = true;
+    bool firstPoll      = true;
 
     for (;;) {
         healthPing(HTASK_LED);
         const uint32_t now = millis();
 
         if (firstPoll || (now - lastPollMs) >= LED_HEALTH_POLL_MS) {
-            firstPoll = false;
+            firstPoll  = false;
             lastPollMs = now;
             led_compute(gatherInputs(getSystemHealth()), state);
 
-            if (pcaRead(PCA_MODE1) == 0xFF) {                  // chip vanished mid-run
+            if (pcaRead(PCA_MODE1) == 0xFF) {  // chip vanished mid-run
                 LOG_WARN("LED", "PCA9685 lost - re-initialising");
                 if (!pcaInit()) {
                     vTaskDelay(pdMS_TO_TICKS(LED_UPDATE_PERIOD_MS));
                     continue;
                 }
-                memset(lastDuty, 0xFF, sizeof(lastDuty));      // force a full refresh
+                memset(lastDuty, 0xFF, sizeof(lastDuty));  // force a full refresh
             }
         }
 
         uint16_t duty[LED_TOTAL_CHANNELS];
         for (int led = 0; led < LED_COUNT; led++) {
             const uint16_t level = led_pattern_level(state[led].pattern, tick);
-            duty[led * 3 + 0] = led_channel_duty(state[led].color.r, level, LED_COMMON_ANODE != 0);
-            duty[led * 3 + 1] = led_channel_duty(state[led].color.g, level, LED_COMMON_ANODE != 0);
-            duty[led * 3 + 2] = led_channel_duty(state[led].color.b, level, LED_COMMON_ANODE != 0);
+            duty[led * 3 + 0]    = led_channel_duty(state[led].color.r, level, LED_COMMON_ANODE != 0);
+            duty[led * 3 + 1]    = led_channel_duty(state[led].color.g, level, LED_COMMON_ANODE != 0);
+            duty[led * 3 + 2]    = led_channel_duty(state[led].color.b, level, LED_COMMON_ANODE != 0);
         }
         if (memcmp(duty, lastDuty, sizeof(duty)) != 0) {
             if (pcaWriteAll(duty)) memcpy(lastDuty, duty, sizeof(duty));

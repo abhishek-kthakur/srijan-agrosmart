@@ -66,4 +66,4 @@ bool isActuatorIdle();
 // it's relevant, not just in the single tick the fault occurred.
 bool lastCycleFaulted();
 
-#endif // ACTUATORS_H
+#endif  // ACTUATORS_H

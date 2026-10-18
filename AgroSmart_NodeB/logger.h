@@ -21,31 +21,31 @@
 
 // Base macro for logging
 // Format: [TIME_MS ] [MODULE  ] [LEVEL] Message
-#define LOG_FORMAT(level_str, module, format, ...) \
+#define LOG_FORMAT(level_str, module, format, ...)                                                                     \
     Serial.printf("[%08lu] [%-8s] [%-5s] " format "\r\n", (unsigned long)millis(), module, level_str, ##__VA_ARGS__)
 
 #if GLOBAL_LOG_LEVEL <= LOG_LEVEL_DEBUG
-    #define LOG_DEBUG(module, format, ...) LOG_FORMAT("DEBUG", module, format, ##__VA_ARGS__)
+#define LOG_DEBUG(module, format, ...) LOG_FORMAT("DEBUG", module, format, ##__VA_ARGS__)
 #else
-    #define LOG_DEBUG(module, format, ...)
+#define LOG_DEBUG(module, format, ...)
 #endif
 
 #if GLOBAL_LOG_LEVEL <= LOG_LEVEL_INFO
-    #define LOG_INFO(module, format, ...)  LOG_FORMAT("INFO", module, format, ##__VA_ARGS__)
+#define LOG_INFO(module, format, ...) LOG_FORMAT("INFO", module, format, ##__VA_ARGS__)
 #else
-    #define LOG_INFO(module, format, ...)
+#define LOG_INFO(module, format, ...)
 #endif
 
 #if GLOBAL_LOG_LEVEL <= LOG_LEVEL_WARN
-    #define LOG_WARN(module, format, ...)  LOG_FORMAT("WARN", module, format, ##__VA_ARGS__)
+#define LOG_WARN(module, format, ...) LOG_FORMAT("WARN", module, format, ##__VA_ARGS__)
 #else
-    #define LOG_WARN(module, format, ...)
+#define LOG_WARN(module, format, ...)
 #endif
 
 #if GLOBAL_LOG_LEVEL <= LOG_LEVEL_ERROR
-    #define LOG_ERROR(module, format, ...) LOG_FORMAT("ERROR", module, format, ##__VA_ARGS__)
+#define LOG_ERROR(module, format, ...) LOG_FORMAT("ERROR", module, format, ##__VA_ARGS__)
 #else
-    #define LOG_ERROR(module, format, ...)
+#define LOG_ERROR(module, format, ...)
 #endif
 
-#endif // LOGGER_H
+#endif  // LOGGER_H

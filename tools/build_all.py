@@ -5,7 +5,7 @@
     python tools/build_all.py --only NodeB    # variants whose name contains the text (repeatable)
     python tools/build_all.py --jobs 2        # compile this many variants in parallel (default 2)
 
-Variants: each node with SRIJAN_ENABLED 0 and 1, plus the Node B bring-up sketch.
+Variants: each node with SRIJAN_ENABLED 0 and 1, Node B in bench-simulation mode, plus the Node B bring-up sketch.
 Build caches live under the system temp folder, so a repeat run only recompiles what changed.
 
 Environment: ARDUINO_CLI overrides the arduino-cli location; ARDUINO_LIBRARIES the sketchbook
@@ -25,6 +25,7 @@ FQBN = "esp32:esp32:esp32"
 FLASH_MAX = 1310720          # default 'huge-less' app partition of the generic ESP32 profile
 
 SRIJAN_ON = "compiler.cpp.extra_flags=-DSRIJAN_ENABLED=1"
+BENCH_ON = "compiler.cpp.extra_flags=-DDEVELOPMENT_MODE"   # Node B simulation: fake Node A and Node C
 
 VARIANTS = [
     # (name, sketch folder, extra --build-property or None)
@@ -32,6 +33,7 @@ VARIANTS = [
     ("NodeA-SRIJAN", "AgroSmart_NodeA", SRIJAN_ON),
     ("NodeB-plain", "AgroSmart_NodeB", None),
     ("NodeB-SRIJAN", "AgroSmart_NodeB", SRIJAN_ON),
+    ("NodeB-BENCH", "AgroSmart_NodeB", BENCH_ON),
     ("NodeC-plain", "AgroSmart_NodeC", None),
     ("NodeC-SRIJAN", "AgroSmart_NodeC", SRIJAN_ON),
     ("BringUp-NodeB", "AgroSmart_BringUp_NodeB", None),

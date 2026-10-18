@@ -24,4 +24,4 @@ void initComms();
 // finished; fires the periodic heartbeat on its own timer.
 void tickComms();
 
-#endif // COMMS_H
+#endif  // COMMS_H

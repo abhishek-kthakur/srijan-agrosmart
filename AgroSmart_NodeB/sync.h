@@ -28,11 +28,9 @@ extern SemaphoreHandle_t piLinkMutex;
 inline bool lockSPI(uint32_t timeoutMs)
 
 {
-
     if (spiMutex == nullptr)
 
     {
-
         return false;
     }
 
@@ -54,11 +52,9 @@ inline bool lockSPI(uint32_t timeoutMs)
 inline void unlockSPI()
 
 {
-
     if (spiMutex != nullptr)
 
     {
-
         xSemaphoreGive(spiMutex);
     }
 }
@@ -96,4 +92,4 @@ inline void unlockI2C1()
     if (i2c1Mutex != nullptr) xSemaphoreGive(i2c1Mutex);
 }
 
-#endif // SYNC_H
+#endif  // SYNC_H

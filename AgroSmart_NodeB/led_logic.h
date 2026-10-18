@@ -21,22 +21,18 @@
 // Wiring: LED n uses PCA9685 channels 3n (red), 3n+1 (green), 3n+2 (blue).
 // ═══════════════════════════════════════════════════════════════════════════
 
-#define LED_COUNT 3
+#define LED_COUNT            3
 #define LED_CHANNELS_PER_LED 3
 
-enum LedIndex : uint8_t {
-    LED_IDX_SYSTEM = 0,
-    LED_IDX_LINKS = 1,
-    LED_IDX_PUMP = 2
-};
+enum LedIndex : uint8_t { LED_IDX_SYSTEM = 0, LED_IDX_LINKS = 1, LED_IDX_PUMP = 2 };
 
 enum LedPattern : uint8_t {
-    PAT_OFF = 0,
-    PAT_SOLID = 1,
-    PAT_DIM = 2,
-    PAT_BLINK_SLOW = 3,    // 1 Hz: 600 ms on / 400 ms off
-    PAT_BLINK_FAST = 4,    // 4 Hz: 100 ms on / 150 ms off
-    PAT_BREATHE = 5        // 3 s cycle, half of it fully off
+    PAT_OFF        = 0,
+    PAT_SOLID      = 1,
+    PAT_DIM        = 2,
+    PAT_BLINK_SLOW = 3,  // 1 Hz: 600 ms on / 400 ms off
+    PAT_BLINK_FAST = 4,  // 4 Hz: 100 ms on / 150 ms off
+    PAT_BREATHE    = 5   // 3 s cycle, half of it fully off
 };
 
 struct RgbColor {
@@ -52,22 +48,22 @@ struct LedState {
 
 // Everything the colour rules need. Filled by led_task from the health snapshot.
 struct LedInputs {
-    bool any_fault;         // global_health_flag != 0
-    bool actuator_fault;    // Node C reports a hardware fault (welded relay, leaking valve...)
+    bool any_fault;       // global_health_flag != 0
+    bool actuator_fault;  // Node C reports a hardware fault (welded relay, leaking valve...)
     bool heap_warn;
     bool sd_warn;
-    bool battery_low;       // Node C battery gate closed
+    bool battery_low;  // Node C battery gate closed
     bool wifi_up;
     bool node_a_alive;
     bool node_c_alive;
-    bool node_a_seen;       // heard at least once since boot
+    bool node_a_seen;  // heard at least once since boot
     bool node_c_seen;
     bool pump_running;
-    bool manual_stop;       // operator emergency stop is latched
+    bool manual_stop;  // operator emergency stop is latched
 };
 
-#define LED_TICK_MS 50      // one engine tick; patterns are defined in ticks
-#define LED_PWM_MAX 4095    // PCA9685 12-bit full scale
+#define LED_TICK_MS       50    // one engine tick; patterns are defined in ticks
+#define LED_PWM_MAX       4095  // PCA9685 12-bit full scale
 #define LED_PWM_DIM_LEVEL 512
 
 extern const RgbColor LED_COLOR_OFF;

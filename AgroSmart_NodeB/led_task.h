@@ -12,9 +12,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 // FreeRTOS task update period; must equal LED_TICK_MS in led_logic.h (patterns are in ticks).
-#define LED_UPDATE_PERIOD_MS    50
-#define LED_HEALTH_POLL_MS      500    // re-read SystemHealthState every 500 ms
+#define LED_UPDATE_PERIOD_MS 50
+#define LED_HEALTH_POLL_MS   500  // re-read SystemHealthState every 500 ms
 
 void vLedTask(void *pvParameters);
 
-#endif // LED_TASK_H
+#endif  // LED_TASK_H

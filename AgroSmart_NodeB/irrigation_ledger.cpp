@@ -63,7 +63,7 @@ static void remember(IrrigationLedger *l, const char *id)
 static float sanitize_litres(float v)
 {
     if (isnan(v) || v < 0.0f) return 0.0f;
-    if (v > LEDGER_MAX_PLAUSIBLE_L) return 0.0f;       // corrupt: count nothing
+    if (v > LEDGER_MAX_PLAUSIBLE_L) return 0.0f;  // corrupt: count nothing
     return v;
 }
 
@@ -72,14 +72,14 @@ static float sanitize_litres(float v)
 void ledger_init(IrrigationLedger *l)
 {
     memset(l, 0, sizeof(*l));
-    l->magic = LEDGER_MAGIC;
+    l->magic   = LEDGER_MAGIC;
     l->version = LEDGER_VERSION;
 }
 
 void ledger_seal(IrrigationLedger *l)
 {
-    l->magic = LEDGER_MAGIC;
-    l->version = LEDGER_VERSION;
+    l->magic    = LEDGER_MAGIC;
+    l->version  = LEDGER_VERSION;
     l->checksum = compute_checksum(l);
 }
 
@@ -87,10 +87,10 @@ bool ledger_valid(const IrrigationLedger *l)
 {
     if (l->magic != LEDGER_MAGIC || l->version != LEDGER_VERSION) return false;
     if (l->checksum != compute_checksum(l)) return false;
-    if (isnan(l->daily_total_l) || l->daily_total_l < 0.0f ||
-        l->daily_total_l > 10.0f * LEDGER_MAX_PLAUSIBLE_L) return false;
-    if (isnan(l->flight_volume_l) || l->flight_volume_l < 0.0f ||
-        l->flight_volume_l > LEDGER_MAX_PLAUSIBLE_L) return false;
+    if (isnan(l->daily_total_l) || l->daily_total_l < 0.0f || l->daily_total_l > 10.0f * LEDGER_MAX_PLAUSIBLE_L)
+        return false;
+    if (isnan(l->flight_volume_l) || l->flight_volume_l < 0.0f || l->flight_volume_l > LEDGER_MAX_PLAUSIBLE_L)
+        return false;
     if (l->in_flight > 1) return false;
     if (l->seen_next >= LEDGER_SEEN_IDS) return false;
     if (!id_terminated(l->flight_id)) return false;
@@ -110,21 +110,20 @@ void ledger_after_restore(IrrigationLedger *l, uint32_t now_s, uint32_t timeout_
 
 void ledger_roll_day(IrrigationLedger *l, uint32_t day_number)
 {
-    if (day_number == 0) return;                       // wall-clock time unknown
-    if (l->day_number == 0) {                          // first valid day: adopt, keep total
+    if (day_number == 0) return;  // wall-clock time unknown
+    if (l->day_number == 0) {     // first valid day: adopt, keep total
         l->day_number = day_number;
         return;
     }
     if (day_number != l->day_number) {
-        l->day_number = day_number;
+        l->day_number    = day_number;
         l->daily_total_l = 0.0f;
     }
 }
 
 // ── decision support ─────────────────────────────────────────────────────
 
-LedgerGate ledger_gate(const IrrigationLedger *l, float max_daily_l,
-                       uint32_t now_s, float *available_l)
+LedgerGate ledger_gate(const IrrigationLedger *l, float max_daily_l, uint32_t now_s, float *available_l)
 {
     float avail = max_daily_l - l->daily_total_l;
     if (avail < 0.0f) avail = 0.0f;
@@ -138,8 +137,7 @@ LedgerGate ledger_gate(const IrrigationLedger *l, float max_daily_l,
 
 // ── command / feedback ───────────────────────────────────────────────────
 
-bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l,
-                  uint32_t now_s, uint32_t timeout_s)
+bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l, uint32_t now_s, uint32_t timeout_s)
 {
     if (l->in_flight) return false;
     if (!id || id[0] == '\0') return false;
@@ -147,7 +145,7 @@ bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l,
 
     l->in_flight = 1;
     copy_id(l->flight_id, id);
-    l->flight_volume_l = volume_l;
+    l->flight_volume_l   = volume_l;
     l->flight_deadline_s = now_s + timeout_s;
     l->n_issued++;
     return true;
@@ -156,8 +154,8 @@ bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l,
 void ledger_cancel(IrrigationLedger *l)
 {
     if (!l->in_flight) return;
-    l->in_flight = 0;
-    l->flight_volume_l = 0.0f;
+    l->in_flight         = 0;
+    l->flight_volume_l   = 0.0f;
     l->flight_deadline_s = 0;
     memset(l->flight_id, 0, sizeof(l->flight_id));
     if (l->n_issued > 0) l->n_issued--;
@@ -166,10 +164,10 @@ void ledger_cancel(IrrigationLedger *l)
 bool ledger_abandon(IrrigationLedger *l, const char *id)
 {
     if (!l->in_flight || !id || !id_equal(l->flight_id, id)) return false;
-    l->in_flight = 0;
-    l->flight_volume_l = 0.0f;
+    l->in_flight         = 0;
+    l->flight_volume_l   = 0.0f;
     l->flight_deadline_s = 0;
-    memset(l->flight_id, 0, sizeof(l->flight_id));     // NOT remembered (see header)
+    memset(l->flight_id, 0, sizeof(l->flight_id));  // NOT remembered (see header)
     l->n_timeout++;
     return true;
 }
@@ -181,11 +179,11 @@ LedgerFeedback ledger_feedback(IrrigationLedger *l, const char *id, float delive
         return LEDGER_FB_DUPLICATE;
     }
 
-    l->daily_total_l += sanitize_litres(delivered_l);   // water is water, whoever asked for it
+    l->daily_total_l += sanitize_litres(delivered_l);  // water is water, whoever asked for it
 
     if (l->in_flight && id && id_equal(l->flight_id, id)) {
-        l->in_flight = 0;
-        l->flight_volume_l = 0.0f;
+        l->in_flight         = 0;
+        l->flight_volume_l   = 0.0f;
         l->flight_deadline_s = 0;
         memset(l->flight_id, 0, sizeof(l->flight_id));
         remember(l, id);
@@ -201,11 +199,11 @@ LedgerFeedback ledger_feedback(IrrigationLedger *l, const char *id, float delive
 bool ledger_tick(IrrigationLedger *l, uint32_t now_s)
 {
     if (l->in_flight && reached(now_s, l->flight_deadline_s)) {
-        l->in_flight = 0;
-        l->flight_volume_l = 0.0f;
+        l->in_flight         = 0;
+        l->flight_volume_l   = 0.0f;
         l->flight_deadline_s = 0;
-        memset(l->flight_id, 0, sizeof(l->flight_id));   // NOT remembered: a late feedback
-        l->n_timeout++;                                  // must still be counted as unmatched
+        memset(l->flight_id, 0, sizeof(l->flight_id));  // NOT remembered: a late feedback
+        l->n_timeout++;                                 // must still be counted as unmatched
         return true;
     }
     return false;
@@ -213,6 +211,6 @@ bool ledger_tick(IrrigationLedger *l, uint32_t now_s)
 
 void ledger_start_cooldown(IrrigationLedger *l, uint32_t now_s, uint32_t seconds)
 {
-    uint32_t until = now_s + seconds;
-    l->cooldown_until_s = (until == 0) ? 1 : until;      // 0 means "no cool-down"
+    uint32_t until      = now_s + seconds;
+    l->cooldown_until_s = (until == 0) ? 1 : until;  // 0 means "no cool-down"
 }

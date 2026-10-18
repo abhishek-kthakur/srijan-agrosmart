@@ -8,14 +8,14 @@
 // ==========================================
 // Protocol Identification
 // ==========================================
-#define LORA_MAGIC_BYTE 0xAB          // Changed to AB
-#define LORA_PROTOCOL_VERSION 0x03   // v3: command/heartbeat freshness token, STALE ack status
+#define LORA_MAGIC_BYTE       0xAB  // Changed to AB
+#define LORA_PROTOCOL_VERSION 0x03  // v3: command/heartbeat freshness token, STALE ack status
 
 // ==========================================
 // Node Addresses
 // ==========================================
-#define NODE_A_ADDRESS 0x0A           // Added Node A for completeness
-#define NODE_B_ADDRESS 0x02           // Changed to 02
+#define NODE_A_ADDRESS 0x0A  // Added Node A for completeness
+#define NODE_B_ADDRESS 0x02  // Changed to 02
 #define NODE_C_ADDRESS 0x0C
 
 // ==========================================
@@ -40,17 +40,16 @@
 // ==========================================
 // ACK status codes (AckPayload.status) - Node C -> Node B command acknowledgement
 // ==========================================
-#define ACK_STATUS_ACCEPTED          0x00   // command valid, cycle started (or emergency stop applied)
-#define ACK_STATUS_REJECTED_BUSY     0x01   // a cycle is already running
-#define ACK_STATUS_REJECTED_INVALID  0x02   // volume / zone / runtime failed validation
-#define ACK_STATUS_DUPLICATE         0x03   // retransmit of a command already handled
-#define ACK_STATUS_REJECTED_STALE    0x04   // command's freshness token is not Node C's current or previous one
+#define ACK_STATUS_ACCEPTED         0x00  // command valid, cycle started (or emergency stop applied)
+#define ACK_STATUS_REJECTED_BUSY    0x01  // a cycle is already running
+#define ACK_STATUS_REJECTED_INVALID 0x02  // volume / zone / runtime failed validation
+#define ACK_STATUS_DUPLICATE        0x03  // retransmit of a command already handled
+#define ACK_STATUS_REJECTED_STALE   0x04  // command's freshness token is not Node C's current or previous one
 
 // ==========================================
 // Common Packet Header
 // ==========================================
-struct LoRaHeader
-{
+struct LoRaHeader {
     uint8_t magic_byte;
     uint8_t protocol_version;
 
@@ -68,8 +67,7 @@ struct LoRaHeader
 // ==========================================
 // Lightweight ACK/NACK Payload
 // ==========================================
-struct AckPayload
-{
+struct AckPayload {
     uint16_t acknowledged_sequence;
     uint8_t status;
 } __attribute__((packed));
@@ -79,43 +77,38 @@ struct AckPayload
 // ==========================================
 
 // Node A -> Node B  (soil sensor telemetry)
-struct LoRaSensorPacket
-{
+struct LoRaSensorPacket {
     LoRaHeader header;
     MasterSensorRecord payload;
     uint16_t crc16;
 } __attribute__((packed));
 
 // Node B -> Node C  (irrigation command)
-struct LoRaCommandPacket
-{
+struct LoRaCommandPacket {
     LoRaHeader header;
     NodeCCommand payload;
     uint16_t crc16;
 } __attribute__((packed));
 
 // Node C -> Node B
-struct LoRaFeedbackPacket
-{
+struct LoRaFeedbackPacket {
     LoRaHeader header;
     NodeCFeedback payload;
     uint16_t crc16;
 } __attribute__((packed));
 
 // Node C -> Node B (Alive Status)
-struct LoRaHeartbeatPacket
-{
+struct LoRaHeartbeatPacket {
     LoRaHeader header;
     NodeCHeartbeat payload;
     uint16_t crc16;
 } __attribute__((packed));
 
 // Immediate RF Confirmation (Node C <-> Node B)
-struct LoRaAckPacket
-{
+struct LoRaAckPacket {
     LoRaHeader header;
     AckPayload payload;
     uint16_t crc16;
 } __attribute__((packed));
 
-#endif // LORA_PROTOCOL_H
+#endif  // LORA_PROTOCOL_H

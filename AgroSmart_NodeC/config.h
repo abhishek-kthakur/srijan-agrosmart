@@ -5,10 +5,10 @@
 // ==========================================
 // Firmware Meta
 // ==========================================
-#define PROJECT_NAME "AgroSmart_NodeC"
-#define NODE_ROLE "ACTUATOR"
+#define PROJECT_NAME     "AgroSmart_NodeC"
+#define NODE_ROLE        "ACTUATOR"
 #define FIRMWARE_VERSION "1.0.0"
-#define NODE_ID "NODE_C_01"
+#define NODE_ID          "NODE_C_01"
 
 // ==========================================
 // LoRa RF Configuration
@@ -16,14 +16,14 @@
 // params means the two radios never see each other's packets at all,
 // with no error on either side to tell you why.
 // ==========================================
-#define LORA_FREQUENCY_HZ 433000000UL
-#define LORA_TX_POWER_DBM 17
+#define LORA_FREQUENCY_HZ     433000000UL
+#define LORA_TX_POWER_DBM     17
 #define LORA_SPREADING_FACTOR 9
 #define LORA_SIGNAL_BANDWIDTH 125000UL
-#define LORA_CODING_RATE 5
-#define LORA_SYNC_WORD 0x12
-#define LORA_PREAMBLE_LENGTH 8
-#define MAX_LORA_PACKET_SIZE 255
+#define LORA_CODING_RATE      5
+#define LORA_SYNC_WORD        0x12
+#define LORA_PREAMBLE_LENGTH  8
+#define MAX_LORA_PACKET_SIZE  255
 
 // Referenced by lora_protocol.h's LoRaHeader.flags field — kept here (not
 // in lora_protocol.h) to match Node B's exact layout, so both sides define
@@ -50,13 +50,16 @@
 // ==========================================
 // Actuation Sequencing Timing (bench-validated)
 // ==========================================
-#define VALVE_PRECHARGE_MS  1500   // valve open -> pump start delay (let the
-                                    // solenoid fully seat before the 120PSI
-                                    // pump pressurizes the line)
-#define PRESSURE_BLEED_MS   2000   // pump stop -> valve close delay (let
-                                    // residual pressure relax first)
-#define NO_FLOW_GRACE_MS    2000   // pump-on time allowed before zero flow
-                                    // pulses is treated as suspicious
+// valve open -> pump start delay (let the
+// solenoid fully seat before the 120PSI
+// pump pressurizes the line)
+#define VALVE_PRECHARGE_MS 1500
+// pump stop -> valve close delay (let
+// residual pressure relax first)
+#define PRESSURE_BLEED_MS 2000
+// pump-on time allowed before zero flow
+// pulses is treated as suspicious
+#define NO_FLOW_GRACE_MS 2000
 
 // ==========================================
 // Flow Meter — YF-S201
@@ -75,24 +78,27 @@
 // 5% tolerance resistors can land anywhere in a real range.
 // (No ADC_VREF/ADC_MAX_COUNTS constants needed — readAcsVoltsSensorDomain()
 // uses analogReadMilliVolts(), which is self-calibrated per-chip.)
-#define DIVIDER_SCALE   0.604743f    // <-- REPLACE with your measured R2/(R1+R2)
+#define DIVIDER_SCALE 0.604743f  // <-- REPLACE with your measured R2/(R1+R2)
 
 // ACS712-30A variant (per pins.h) — 66mV/A sensitivity. If the physical
 // module ever changes, update this to match: 185.0f=5A, 100.0f=20A, 66.0f=30A.
 #define ACS712_MV_PER_A 66.0f
 
-#define DRY_RUN_CURRENT_A    0.3f   // near-zero current while relay ON —
-                                     // valve didn't open, blocked line, or
-                                     // this pump's own 120PSI cutoff engaged
-#define JAM_CURRENT_A         5.0f  // sustained high current — genuine
-                                     // mechanical jam/locked rotor. Re-check
-                                     // this threshold once real running-current
-                                     // data is logged — a 30A sensor's coarser
-                                     // resolution than the 20A bench-test math
-                                     // assumed means it's worth confirming this
-                                     // still sits well clear of normal inrush.
-#define JAM_STARTUP_GRACE_MS 500    // ignore the HIGH threshold for this long
-                                     // after pump-on — startup inrush is normal
+// near-zero current while relay ON —
+// valve didn't open, blocked line, or
+// this pump's own 120PSI cutoff engaged
+#define DRY_RUN_CURRENT_A 0.3f
+// sustained high current — genuine
+// mechanical jam/locked rotor. Re-check
+// this threshold once real running-current
+// data is logged — a 30A sensor's coarser
+// resolution than the 20A bench-test math
+// assumed means it's worth confirming this
+// still sits well clear of normal inrush.
+#define JAM_CURRENT_A 5.0f
+// ignore the HIGH threshold for this long
+// after pump-on — startup inrush is normal
+#define JAM_STARTUP_GRACE_MS 500
 #define FAULT_SAMPLE_MS      100
 
 // ==========================================
@@ -101,18 +107,19 @@
 // log the current with the pump off (should read about 0 +/- 0.3 A) and with it running, and
 // keep IDLE_PUMP_CURRENT_A well between the two.
 // ==========================================
-#define IDLE_SAMPLE_MS          1000     // idle check period
-#define IDLE_PUMP_CURRENT_A     1.0f     // motor current above this while idle = pump is ON
-#define IDLE_PUMP_SAMPLES       5        // ... for this many consecutive samples (5 s)
-#define IDLE_PUMP_SETTLE_MS     3000     // ignore current this long after a cycle (relay + spin-down)
-#define IDLE_FLOW_SETTLE_MS     30000    // ignore flow this long after a cycle (line draining)
-#define IDLE_FLOW_WINDOW_MS     10000    // flow is judged per window of this length
-#define IDLE_FLOW_PULSES        45       // pulses per window that count as flowing (0.1 L at 450/L)
-#define IDLE_FLOW_WINDOWS       3        // consecutive flowing windows that raise the fault
-#define IDLE_FLOW_CLEAR_MS      600000UL // quiet time that clears a flow fault (a weld never clears itself)
-#define FAULT_CONSEC_COUNT   3
-#define ZERO_CAL_SAMPLES     64     // averaged at boot, pump confirmed OFF,
-                                     // for the true zero-current baseline
+#define IDLE_SAMPLE_MS      1000      // idle check period
+#define IDLE_PUMP_CURRENT_A 1.0f      // motor current above this while idle = pump is ON
+#define IDLE_PUMP_SAMPLES   5         // ... for this many consecutive samples (5 s)
+#define IDLE_PUMP_SETTLE_MS 3000      // ignore current this long after a cycle (relay + spin-down)
+#define IDLE_FLOW_SETTLE_MS 30000     // ignore flow this long after a cycle (line draining)
+#define IDLE_FLOW_WINDOW_MS 10000     // flow is judged per window of this length
+#define IDLE_FLOW_PULSES    45        // pulses per window that count as flowing (0.1 L at 450/L)
+#define IDLE_FLOW_WINDOWS   3         // consecutive flowing windows that raise the fault
+#define IDLE_FLOW_CLEAR_MS  600000UL  // quiet time that clears a flow fault (a weld never clears itself)
+#define FAULT_CONSEC_COUNT  3
+// averaged at boot, pump confirmed OFF,
+// for the true zero-current baseline
+#define ZERO_CAL_SAMPLES 64
 
 // ==========================================
 // Heartbeat (NodeCHeartbeat -> Node B, PACKET_HEARTBEAT)
@@ -120,7 +127,7 @@
 // Node B's NODE_C_TIMEOUT_MS is 5 minutes (health_task.cpp) — this interval
 // needs at least 2-3x margin below that or a single missed/collided packet
 // falsely declares Node C dead and closes the battery-gate on Node B.
-#define HEARTBEAT_INTERVAL_MS 60000UL   // 60s
+#define HEARTBEAT_INTERVAL_MS 60000UL  // 60s
 
 // ==========================================
 // INA219 Battery Monitor
@@ -131,7 +138,7 @@
 // reads the real sensor every time it's called; this constant only fires
 // when that read can't be trusted, so a hardware fault degrades gracefully
 // instead of transmitting garbage to Node B's isNodeCBatteryOk() gate.
-#define BATTERY_VOLTAGE_FALLBACK 12.0f
+#define BATTERY_VOLTAGE_FALLBACK      12.0f
 #define BATTERY_VOLTAGE_MIN_PLAUSIBLE 8.0f
 #define BATTERY_VOLTAGE_MAX_PLAUSIBLE 16.0f
 
@@ -151,4 +158,4 @@
 #define SRIJAN_ENABLED 0
 #endif
 
-#endif // CONFIG_H
+#endif  // CONFIG_H

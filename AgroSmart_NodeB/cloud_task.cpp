@@ -39,35 +39,35 @@
 // Timing and limits (override in config.h if needed)
 // ─────────────────────────────────────────────────────────────────────────────
 #ifndef CLOUD_TASK_PERIOD_MS
-#define CLOUD_TASK_PERIOD_MS      5000UL
+#define CLOUD_TASK_PERIOD_MS 5000UL
 #endif
 
 #ifndef WIFI_RECONNECT_PERIOD_MS
-#define WIFI_RECONNECT_PERIOD_MS  10000UL
+#define WIFI_RECONNECT_PERIOD_MS 10000UL
 #endif
 
 #ifndef HTTP_TIMEOUT_MS
-#define HTTP_TIMEOUT_MS           8000
+#define HTTP_TIMEOUT_MS 8000
 #endif
 
 // system_logs entries drained per cycle: a burst of events (50 x 8 s = 400 s otherwise) must not
 // keep cloudQueue waiting.
 #ifndef LOG_DRAIN_PER_CYCLE
-#define LOG_DRAIN_PER_CYCLE       5
+#define LOG_DRAIN_PER_CYCLE 5
 #endif
 
 // A foreign-key rejection (a referenced row, e.g. the farm profile, is missing in the database)
 // is retried this many cycles, then the record is dropped with a critical log entry.
 #ifndef CLOUD_FK_RETRY_LIMIT
-#define CLOUD_FK_RETRY_LIMIT      12
+#define CLOUD_FK_RETRY_LIMIT 12
 #endif
 
 // Fleet snapshot period. The first one is sent as soon as WiFi is up.
 #ifndef NODE_HEALTH_PERIOD_MS
-#define NODE_HEALTH_PERIOD_MS     600000UL
+#define NODE_HEALTH_PERIOD_MS 600000UL
 #endif
 
-#define CLOUD_FARM_ID  "FARM_001"
+#define CLOUD_FARM_ID   "FARM_001"
 #define CLOUD_NODE_A_ID "NODE_A_01"
 #define CLOUD_NODE_C_ID "NODE_C_01"
 
@@ -84,7 +84,7 @@
 // "gross_required_l" but this firmware has always sent "gross_required_1"; verify against the live
 // table and override in config.h if it differs.
 #ifndef CLOUD_COL_GROSS_REQUIRED
-#define CLOUD_COL_GROSS_REQUIRED  "gross_required_1"
+#define CLOUD_COL_GROSS_REQUIRED "gross_required_1"
 #endif
 
 // Shared WiFi state - health_task reads this instead of calling WiFi.status() from another
@@ -94,14 +94,14 @@ volatile bool g_wifiConnected = false;
 // ─────────────────────────────────────────────────────────────────────────────
 // Forward declarations
 // ─────────────────────────────────────────────────────────────────────────────
-static bool         ensureWiFi(void);
-static int          postJson(const char *endpoint, const char *body, char *resp, size_t respCap);
+static bool ensureWiFi(void);
+static int postJson(const char *endpoint, const char *body, char *resp, size_t respCap);
 static CloudVerdict postAndClassify(const char *endpoint, const char *body);
 static CloudVerdict uploadSensorRecord(const MasterSensorRecord &rec);
 static CloudVerdict uploadIrrigationDecision(const IrrigationDecision &dec);
 static CloudVerdict uploadIrrigationEvent(const CloudIrrigationEvent &ev);
 static CloudVerdict uploadSystemLog(const SystemEventLog &log);
-static bool         uploadNodeHealth(void);
+static bool uploadNodeHealth(void);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Verdict bookkeeping
@@ -122,7 +122,7 @@ static void cloudCriticalLog(const char *msg)
 static CloudVerdict applyFkLimit(CloudVerdict v, uint8_t &counter, const char *what, const char *id)
 {
     if (v != CLOUD_RETRY_FK) {
-        if (v != CLOUD_RETRY) counter = 0;           // stored or dropped: the next record starts fresh
+        if (v != CLOUD_RETRY) counter = 0;  // stored or dropped: the next record starts fresh
         return v;
     }
     if (++counter < CLOUD_FK_RETRY_LIMIT) return CLOUD_RETRY_FK;
@@ -147,7 +147,7 @@ void vCloudTask(void *pvParameters)
 {
     (void)pvParameters;
 
-    vTaskDelay(pdMS_TO_TICKS(2000));   // let the scheduler settle after boot
+    vTaskDelay(pdMS_TO_TICKS(2000));  // let the scheduler settle after boot
 
     LOG_INFO("CLOUD", "Starting WiFi...");
     WiFi.mode(WIFI_STA);
@@ -164,10 +164,10 @@ void vCloudTask(void *pvParameters)
         LOG_ERROR("CLOUD", "WiFi failed at boot - will retry in loop.");
     }
 
-    uint8_t  payloadFkRetries = 0;
-    uint8_t  eventFkRetries = 0;
+    uint8_t payloadFkRetries  = 0;
+    uint8_t eventFkRetries    = 0;
     uint32_t lastHealthPostMs = 0;
-    bool     healthPostedOnce = false;
+    bool healthPostedOnce     = false;
 
     for (;;) {
         healthPing(HTASK_CLOUD);
@@ -195,7 +195,7 @@ void vCloudTask(void *pvParameters)
         {
             CloudPayload payload;
             if (cloudQueue != nullptr && xQueuePeek(cloudQueue, &payload, 0) == pdTRUE) {
-                CloudVerdict v = uploadSensorRecord(payload.sensorRecord);
+                CloudVerdict v       = uploadSensorRecord(payload.sensorRecord);
                 const char *idForLog = payload.sensorRecord.record_id;
 
                 if (v == CLOUD_RETRY || v == CLOUD_RETRY_FK) {
@@ -204,12 +204,13 @@ void vCloudTask(void *pvParameters)
                     // Rejected for good; its decision row would violate the FK anyway.
                     LOG_ERROR("CLOUD", "sensor_records REJECTED by server (id=%s) - payload dropped.", idForLog);
                 } else if (payload.hasDecision) {
-                    v = uploadIrrigationDecision(payload.decision);
+                    v        = uploadIrrigationDecision(payload.decision);
                     idForLog = payload.decision.decision_id;
                     if (v == CLOUD_RETRY || v == CLOUD_RETRY_FK) {
                         LOG_ERROR("CLOUD", "irrigation_decisions FAILED (id=%s) - retrying.", idForLog);
                     } else if (v == CLOUD_DROP) {
-                        LOG_ERROR("CLOUD", "irrigation_decisions REJECTED by server (id=%s) - payload dropped.", idForLog);
+                        LOG_ERROR("CLOUD", "irrigation_decisions REJECTED by server (id=%s) - payload dropped.",
+                                  idForLog);
                     }
                 }
 
@@ -228,15 +229,15 @@ void vCloudTask(void *pvParameters)
 
         // 4. Irrigation events: only once every queued decision row is in the database, because
         //    irrigation_events.decision_id is a foreign key to irrigation_decisions.
-        if (cloudEventQueue != nullptr &&
-            (cloudQueue == nullptr || uxQueueMessagesWaiting(cloudQueue) == 0)) {
+        if (cloudEventQueue != nullptr && (cloudQueue == nullptr || uxQueueMessagesWaiting(cloudQueue) == 0)) {
             CloudIrrigationEvent ev;
             if (xQueuePeek(cloudEventQueue, &ev, 0) == pdTRUE) {
                 CloudVerdict v = applyFkLimit(uploadIrrigationEvent(ev), eventFkRetries, "event", ev.event_id);
                 if (v == CLOUD_RETRY || v == CLOUD_RETRY_FK) {
                     LOG_ERROR("CLOUD", "irrigation_events FAILED (id=%s) - retrying.", ev.event_id);
                 } else {
-                    if (v == CLOUD_DROP) LOG_ERROR("CLOUD", "irrigation_events REJECTED (id=%s) - dropped.", ev.event_id);
+                    if (v == CLOUD_DROP)
+                        LOG_ERROR("CLOUD", "irrigation_events REJECTED (id=%s) - dropped.", ev.event_id);
                     xQueueReceive(cloudEventQueue, &ev, 0);
                     if (v == CLOUD_DONE) LOG_INFO("CLOUD", "Irrigation event %s uploaded.", ev.event_id);
                 }
@@ -302,22 +303,22 @@ static int postJson(const char *endpoint, const char *body, char *resp, size_t r
 
     http.begin(url);
     http.setTimeout(HTTP_TIMEOUT_MS);
-    http.addHeader("Content-Type",  "application/json");
-    http.addHeader("apikey",        SUPABASE_ANON_KEY);
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("apikey", SUPABASE_ANON_KEY);
     http.addHeader("Authorization", "Bearer " SUPABASE_ANON_KEY);
-    http.addHeader("Prefer",        "return=minimal,resolution=ignore-duplicates");
+    http.addHeader("Prefer", "return=minimal,resolution=ignore-duplicates");
 
     int code = http.POST((uint8_t *)body, strlen(body));
 
     if (resp != nullptr && respCap > 0) {
         resp[0] = '\0';
         if (code == 409) {
-            const int len = http.getSize();                  // -1 if the length is not announced
+            const int len      = http.getSize();  // -1 if the length is not announced
             WiFiClient *stream = http.getStreamPtr();
             if (stream != nullptr && len > 0) {
                 const size_t want = ((size_t)len < respCap - 1) ? (size_t)len : respCap - 1;
-                const size_t got = stream->readBytes(resp, want);   // bounded: never waits for more than `len`
-                resp[got] = '\0';
+                const size_t got  = stream->readBytes(resp, want);  // bounded: never waits for more than `len`
+                resp[got]         = '\0';
             }
         }
     }
@@ -341,8 +342,7 @@ static CloudVerdict postAndClassify(const char *endpoint, const char *body)
 
 // Add a float only if it is a real number: NaN/inf would otherwise become a JSON null, which a
 // NOT NULL column rejects and a nullable one records as "unknown" (the intended meaning is the same).
-template <typename T>
-static void setFloat(T &obj, const char *key, float v)
+template <typename T> static void setFloat(T &obj, const char *key, float v)
 {
     if (!isnan(v) && !isinf(v)) obj[key] = v;
 }
@@ -359,23 +359,23 @@ static CloudVerdict uploadSensorRecord(const MasterSensorRecord &rec)
     doc["node_id"]         = NODE_ID;
     doc["timestamp_epoch"] = rec.timestamp_epoch;
 
-    doc["vwc_percent"]     = rec.vwc_percent;
-    doc["soil_temp"]       = rec.soil_temp;
-    doc["ec"]              = rec.ec;
-    doc["ph"]              = rec.ph;
-    doc["nitrogen"]        = rec.nitrogen;
-    doc["phosphorus"]      = rec.phosphorus;
-    doc["potassium"]       = rec.potassium;
+    doc["vwc_percent"] = rec.vwc_percent;
+    doc["soil_temp"]   = rec.soil_temp;
+    doc["ec"]          = rec.ec;
+    doc["ph"]          = rec.ph;
+    doc["nitrogen"]    = rec.nitrogen;
+    doc["phosphorus"]  = rec.phosphorus;
+    doc["potassium"]   = rec.potassium;
 
-    doc["air_temp"]        = rec.air_temp;
-    doc["humidity"]        = rec.humidity;
-    doc["pressure"]        = rec.pressure;
-    doc["rainfall"]        = rec.rainfall;
+    doc["air_temp"] = rec.air_temp;
+    doc["humidity"] = rec.humidity;
+    doc["pressure"] = rec.pressure;
+    doc["rainfall"] = rec.rainfall;
 
-    doc["gps_valid"]       = rec.gps_valid;
-    doc["latitude"]        = rec.latitude;
-    doc["longitude"]       = rec.longitude;
-    doc["health_flag"]     = rec.health_flag;
+    doc["gps_valid"]   = rec.gps_valid;
+    doc["latitude"]    = rec.latitude;
+    doc["longitude"]   = rec.longitude;
+    doc["health_flag"] = rec.health_flag;
 
     char body[1024];
     size_t written = serializeJson(doc, body, sizeof(body));
@@ -392,22 +392,22 @@ static CloudVerdict uploadIrrigationDecision(const IrrigationDecision &dec)
 {
     StaticJsonDocument<768> doc;
 
-    doc["decision_id"]         = dec.decision_id;
-    doc["record_id"]           = dec.record_id;        // FK -> sensor_records
-    doc["farm_id"]             = CLOUD_FARM_ID;         // FK -> farm_profiles
-    doc["node_id"]             = NODE_ID;
-    doc["timestamp_epoch"]     = dec.timestamp_epoch;
-    doc["boot_time_ms"]        = dec.boot_time_ms;
-    doc["record_sequence"]     = dec.record_sequence;
-    doc["timestamp_valid"]     = dec.timestamp_valid;
-    doc["taw_mm"]              = dec.taw_mm;
-    doc["raw_mm"]              = dec.raw_mm;
-    doc["deficit_mm"]          = dec.deficit_mm;
-    doc[CLOUD_COL_GROSS_REQUIRED] = dec.gross_required_l;   // see CLOUD_COL_GROSS_REQUIRED
-    doc["vpd_kpa"]             = dec.vpd_kpa;
-    doc["irrigation_required"] = (bool)dec.irrigation_required;
-    doc["decision_reason"]     = dec.decision_reason;
-    doc["status_flag"]         = dec.status_flag;
+    doc["decision_id"]            = dec.decision_id;
+    doc["record_id"]              = dec.record_id;  // FK -> sensor_records
+    doc["farm_id"]                = CLOUD_FARM_ID;  // FK -> farm_profiles
+    doc["node_id"]                = NODE_ID;
+    doc["timestamp_epoch"]        = dec.timestamp_epoch;
+    doc["boot_time_ms"]           = dec.boot_time_ms;
+    doc["record_sequence"]        = dec.record_sequence;
+    doc["timestamp_valid"]        = dec.timestamp_valid;
+    doc["taw_mm"]                 = dec.taw_mm;
+    doc["raw_mm"]                 = dec.raw_mm;
+    doc["deficit_mm"]             = dec.deficit_mm;
+    doc[CLOUD_COL_GROSS_REQUIRED] = dec.gross_required_l;  // see CLOUD_COL_GROSS_REQUIRED
+    doc["vpd_kpa"]                = dec.vpd_kpa;
+    doc["irrigation_required"]    = (bool)dec.irrigation_required;
+    doc["decision_reason"]        = dec.decision_reason;
+    doc["status_flag"]            = dec.status_flag;
 
     char body[768];
     size_t written = serializeJson(doc, body, sizeof(body));
@@ -424,24 +424,24 @@ static CloudVerdict uploadIrrigationEvent(const CloudIrrigationEvent &ev)
 {
     StaticJsonDocument<768> doc;
 
-    doc["event_id"]        = ev.event_id;
-    if (ev.decision_id[0] != '\0') doc["decision_id"] = ev.decision_id;   // FK, nullable
+    doc["event_id"] = ev.event_id;
+    if (ev.decision_id[0] != '\0') doc["decision_id"] = ev.decision_id;  // FK, nullable
     doc["command_id"]      = ev.command_id;
     doc["farm_id"]         = CLOUD_FARM_ID;
     doc["node_id"]         = CLOUD_NODE_C_ID;
     doc["timestamp_epoch"] = ev.timestamp_epoch;
 
     setFloat(doc, "target_volume_l", ev.target_volume_l);
-    doc["zone_id"]         = ev.zone_id;
+    doc["zone_id"] = ev.zone_id;
     if (ev.max_runtime_sec != 0) doc["max_runtime_sec"] = ev.max_runtime_sec;
 
     setFloat(doc, "delivered_volume_l", ev.delivered_volume_l);
-    setFloat(doc, "flow_rate_lpm",      ev.flow_rate_lpm);
-    doc["runtime_sec"]     = ev.runtime_sec;
-    setFloat(doc, "battery_voltage",    ev.battery_voltage);
-    setFloat(doc, "moisture_before",    ev.moisture_before);
-    setFloat(doc, "moisture_after",     ev.moisture_after);
-    doc["status_flag"]     = ev.status_flag;
+    setFloat(doc, "flow_rate_lpm", ev.flow_rate_lpm);
+    doc["runtime_sec"] = ev.runtime_sec;
+    setFloat(doc, "battery_voltage", ev.battery_voltage);
+    setFloat(doc, "moisture_before", ev.moisture_before);
+    setFloat(doc, "moisture_after", ev.moisture_after);
+    doc["status_flag"] = ev.status_flag;
 
     char body[768];
     size_t written = serializeJson(doc, body, sizeof(body));
@@ -489,13 +489,12 @@ static bool uploadNodeHealth(void)
     uint8_t mac[6] = {0};
     WiFi.macAddress(mac);
     char macStr[18];
-    snprintf(macStr, sizeof(macStr), "%02X:%02X:%02X:%02X:%02X:%02X",
-             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    snprintf(macStr, sizeof(macStr), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
     StaticJsonDocument<1024> doc;
     JsonArray rows = doc.to<JsonArray>();
 
-    JsonObject b = rows.add<JsonObject>();
+    JsonObject b          = rows.add<JsonObject>();
     b["node_id"]          = NODE_ID;
     b["farm_id"]          = CLOUD_FARM_ID;
     b["role"]             = "DECISION";
@@ -506,7 +505,7 @@ static bool uploadNodeHealth(void)
     b["wifi_rssi"]        = h.wifi_rssi;
 
     if (h.nodec_seen) {
-        JsonObject c = rows.add<JsonObject>();
+        JsonObject c         = rows.add<JsonObject>();
         c["node_id"]         = CLOUD_NODE_C_ID;
         c["farm_id"]         = CLOUD_FARM_ID;
         c["role"]            = "ACTUATOR";
@@ -514,7 +513,7 @@ static bool uploadNodeHealth(void)
         c["lora_rssi"]       = h.node_c_rssi_last;
     }
     if (h.node_a_last_seen_ms != 0) {
-        JsonObject a = rows.add<JsonObject>();
+        JsonObject a   = rows.add<JsonObject>();
         a["node_id"]   = CLOUD_NODE_A_ID;
         a["farm_id"]   = CLOUD_FARM_ID;
         a["role"]      = "SENSOR";

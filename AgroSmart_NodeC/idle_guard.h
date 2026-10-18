@@ -25,27 +25,27 @@
 #define IDLE_FAULT_FLOW    0x02
 
 struct IdleGuardConfig {
-    float    pump_current_a;      // motor current above this while idle counts as "pump on"
-    uint8_t  pump_samples;        // ... for this many consecutive samples
-    uint32_t pump_settle_ms;      // ignore current this long after a cycle ends (relay + spin-down)
-    uint32_t flow_settle_ms;      // ignore flow this long after a cycle ends (line draining)
-    uint32_t flow_window_ms;      // flow is judged per window of this length
-    uint32_t flow_pulses;         // a window with at least this many pulses is a "flowing" window
-    uint8_t  flow_windows;        // consecutive flowing windows that raise the fault
-    uint32_t flow_clear_ms;       // quiet time (no flowing window) that clears a latched FLOW fault
+    float pump_current_a;     // motor current above this while idle counts as "pump on"
+    uint8_t pump_samples;     // ... for this many consecutive samples
+    uint32_t pump_settle_ms;  // ignore current this long after a cycle ends (relay + spin-down)
+    uint32_t flow_settle_ms;  // ignore flow this long after a cycle ends (line draining)
+    uint32_t flow_window_ms;  // flow is judged per window of this length
+    uint32_t flow_pulses;     // a window with at least this many pulses is a "flowing" window
+    uint8_t flow_windows;     // consecutive flowing windows that raise the fault
+    uint32_t flow_clear_ms;   // quiet time (no flowing window) that clears a latched FLOW fault
 };
 
 struct IdleGuard {
     IdleGuardConfig cfg;
-    uint8_t  faults;
+    uint8_t faults;
     uint32_t settle_started_ms;
     // pump
-    uint8_t  pump_hits;
+    uint8_t pump_hits;
     // flow
     uint32_t window_started_ms;
     uint32_t window_start_pulses;
-    uint8_t  window_open;
-    uint8_t  flow_hits;
+    uint8_t window_open;
+    uint8_t flow_hits;
     uint32_t quiet_ms;
 };
 

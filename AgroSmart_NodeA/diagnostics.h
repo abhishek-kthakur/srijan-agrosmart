@@ -15,4 +15,4 @@
 void initDiagnostics();
 
 uint32_t getRebootCount();
-uint8_t  getLastResetReasonCode();   // raw esp_reset_reason_t cast to uint8_t
+uint8_t getLastResetReasonCode();  // raw esp_reset_reason_t cast to uint8_t

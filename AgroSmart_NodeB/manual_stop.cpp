@@ -6,7 +6,7 @@ static volatile uint32_t s_until_ms = 0;
 void manualStopEngage(uint32_t now_ms, uint32_t hold_ms)
 {
     uint32_t until = now_ms + hold_ms;
-    s_until_ms = (until == 0) ? 1 : until;       // 0 is reserved for "not engaged"
+    s_until_ms     = (until == 0) ? 1 : until;  // 0 is reserved for "not engaged"
 }
 
 void manualStopRelease()

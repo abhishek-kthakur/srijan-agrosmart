@@ -4,5 +4,5 @@
 // behind DEVELOPMENT_MODE so the linker produces no mock symbols in a
 // production build.
 #ifdef DEVELOPMENT_MODE
-void vMockTask(void* pvParameters);
+void vMockTask(void *pvParameters);
 #endif

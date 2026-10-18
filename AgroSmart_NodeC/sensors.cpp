@@ -2,7 +2,7 @@
 #include "pins.h"
 #include "config.h"
 #include <Wire.h>
-#include <Adafruit_INA219.h>   // Arduino Library Manager: "Adafruit INA219"
+#include <Adafruit_INA219.h>  // Arduino Library Manager: "Adafruit INA219"
 
 // ============================================================
 // sensors.cpp — INA219 battery/system monitor
@@ -11,7 +11,8 @@
 static Adafruit_INA219 ina219(INA219_ADDR);
 static bool inaOk = false;
 
-void initSensors() {
+void initSensors()
+{
     Wire.begin(INA219_SDA_PIN, INA219_SCL_PIN);
 
     // A 12V DC pump is a serious EMI source. If a noise spike corrupts
@@ -22,19 +23,18 @@ void initSensors() {
     // aborts, ina219.begin()/getBusVoltage_V() report failure, and
     // readBatteryVoltage() falls back to BATTERY_VOLTAGE_FALLBACK exactly
     // like a missing sensor would.
-    Wire.setTimeOut(50);   // ms
+    Wire.setTimeOut(50);  // ms
 
     if (!ina219.begin(&Wire)) {
         inaOk = false;
         Serial.println("[SENSORS] WARN: INA219 not found on I2C bus — "
-                        "check wiring/address. Falling back to "
-                        "BATTERY_VOLTAGE_FALLBACK until resolved.");
+                       "check wiring/address. Falling back to "
+                       "BATTERY_VOLTAGE_FALLBACK until resolved.");
         return;
     }
 
     inaOk = true;
-    Serial.printf("[SENSORS] INA219 online at 0x%02X (SDA=%d SCL=%d)\n",
-                  INA219_ADDR, INA219_SDA_PIN, INA219_SCL_PIN);
+    Serial.printf("[SENSORS] INA219 online at 0x%02X (SDA=%d SCL=%d)\n", INA219_ADDR, INA219_SDA_PIN, INA219_SCL_PIN);
 
     // First live read at boot — sanity check the sensor is actually
     // reporting plausible numbers, not just ACKing on the bus.
@@ -42,7 +42,8 @@ void initSensors() {
     Serial.printf("[SENSORS] Initial battery reading: %.2fV\n", v);
 }
 
-float readBatteryVoltage() {
+float readBatteryVoltage()
+{
     if (!inaOk) {
         return BATTERY_VOLTAGE_FALLBACK;
     }
@@ -59,6 +60,7 @@ float readBatteryVoltage() {
     return v;
 }
 
-bool isBatteryMonitorOk() {
+bool isBatteryMonitorOk()
+{
     return inaOk;
 }

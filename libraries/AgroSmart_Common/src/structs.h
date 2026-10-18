@@ -5,8 +5,7 @@
 #include "enums.h"
 
 // 1. Static Configuration (Loaded from SD)
-struct FarmProfile
-{
+struct FarmProfile {
     uint8_t profile_version;
     uint8_t reserved;
     uint16_t farm_id;
@@ -28,8 +27,7 @@ struct FarmProfile
 
 // 2. The Fused Input (Ingested via UART + Local I2C)
 // CRITICAL FIX: Added __attribute__((packed)) to ensure radio memory matches Node A exactly.
-struct MasterSensorRecord
-{
+struct MasterSensorRecord {
     char record_id[24];
     uint32_t timestamp_epoch;
     uint32_t boot_time_ms;
@@ -60,8 +58,7 @@ struct MasterSensorRecord
 } __attribute__((packed));
 
 // 3. The Mathematical Output
-struct IrrigationDecision
-{
+struct IrrigationDecision {
     char decision_id[24];
     char record_id[24];
     uint32_t timestamp_epoch;
@@ -82,19 +79,17 @@ struct IrrigationDecision
 };
 
 // 4. The Action Command (Sent via LoRa)
-struct NodeCCommand
-{
+struct NodeCCommand {
     char command_id[24];
     float target_volume_l;
     uint16_t max_runtime_sec;
     uint8_t zone_id;
-    uint32_t challenge;      // Node C's latest heartbeat token, echoed back (protocol v3).
-                             // 0 for an emergency stop, which needs no token.
+    uint32_t challenge;  // Node C's latest heartbeat token, echoed back (protocol v3).
+                         // 0 for an emergency stop, which needs no token.
 } __attribute__((packed));
 
 // 5. The Physical Result (Received via LoRa)
-struct NodeCFeedback
-{
+struct NodeCFeedback {
     char command_id[24];
     float delivered_volume_l;
     float flow_rate_lpm;
@@ -104,18 +99,16 @@ struct NodeCFeedback
 } __attribute__((packed));
 
 // 6. Node C Health (Received via LoRa)
-struct NodeCHeartbeat
-{
+struct NodeCHeartbeat {
     float battery_voltage;
     uint8_t status_flag;
-    uint32_t reboot_count;   // NVS-persistent boot counter of Node C (protocol v2)
-    uint8_t reset_reason;    // esp_reset_reason_t of the latest boot (protocol v2)
-    uint32_t challenge;      // fresh random token per heartbeat; commands must echo it (protocol v3)
+    uint32_t reboot_count;  // NVS-persistent boot counter of Node C (protocol v2)
+    uint8_t reset_reason;   // esp_reset_reason_t of the latest boot (protocol v2)
+    uint32_t challenge;     // fresh random token per heartbeat; commands must echo it (protocol v3)
 } __attribute__((packed));
 
 // 7. The Learning Layer Record (Logged to SD)
-struct IrrigationEvent
-{
+struct IrrigationEvent {
     char decision_id[24];
     char record_id[24];
     uint32_t timestamp_epoch;
@@ -132,8 +125,7 @@ struct IrrigationEvent
 };
 
 // 8. System Health & Fault Tracking (Logged to SD)
-struct SystemEventLog
-{
+struct SystemEventLog {
     char record_id[24];
     uint32_t timestamp_epoch;
     uint32_t boot_time_ms;
@@ -147,17 +139,17 @@ struct SystemEventLog
 
 // 9. Cloud + SD Delivery Payload (shared by cloudQueue and sdQueue)
 struct CloudPayload {
-    MasterSensorRecord  sensorRecord;
-    IrrigationDecision  decision;
-    bool                hasDecision;
+    MasterSensorRecord sensorRecord;
+    IrrigationDecision decision;
+    bool hasDecision;
 };
 
 // 10. Irrigation Feedback Log (SD /IRRIGATION CSV)
 // Built by decision_task when NodeCFeedback is processed; pushed to irrigationLogQueue.
 // Carries the feedback plus the epoch at which the pump completed, for time-alignment.
 struct IrrigationFeedbackLog {
-    uint32_t    timestamp_epoch;    // epoch when feedback was received by Node B
-    NodeCFeedback feedback;         // the full Node C ACK
+    uint32_t timestamp_epoch;  // epoch when feedback was received by Node B
+    NodeCFeedback feedback;    // the full Node C ACK
 };
 
-#endif // STRUCTS_H
+#endif  // STRUCTS_H

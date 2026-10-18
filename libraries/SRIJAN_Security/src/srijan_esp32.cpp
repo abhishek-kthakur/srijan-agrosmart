@@ -10,23 +10,20 @@
 
 // ── AES-128-GCM via mbedtls (hardware accelerated on the ESP32) ─────────────
 
-static int esp32_encrypt(const uint8_t key[16], const uint8_t nonce[12],
-                         const uint8_t *aad, size_t aad_len,
+static int esp32_encrypt(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
                          const uint8_t *in, size_t len, uint8_t *out, uint8_t tag[16])
 {
     mbedtls_gcm_context gcm;
     mbedtls_gcm_init(&gcm);
     int r = mbedtls_gcm_setkey(&gcm, MBEDTLS_CIPHER_ID_AES, key, 128);
     if (r == 0) {
-        r = mbedtls_gcm_crypt_and_tag(&gcm, MBEDTLS_GCM_ENCRYPT, len, nonce, 12,
-                                      aad, aad_len, in, out, 16, tag);
+        r = mbedtls_gcm_crypt_and_tag(&gcm, MBEDTLS_GCM_ENCRYPT, len, nonce, 12, aad, aad_len, in, out, 16, tag);
     }
     mbedtls_gcm_free(&gcm);
     return r;
 }
 
-static int esp32_decrypt(const uint8_t key[16], const uint8_t nonce[12],
-                         const uint8_t *aad, size_t aad_len,
+static int esp32_decrypt(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
                          const uint8_t *in, size_t len, const uint8_t tag[16], uint8_t *out)
 {
     mbedtls_gcm_context gcm;
@@ -61,7 +58,7 @@ static bool nvs_save(void *, const char *key, uint64_t value)
 {
     Preferences p;
     if (!p.begin("srijan", false)) return false;
-    size_t written = p.putULong64(key, value);      // nvs_set + nvs_commit: durable on return
+    size_t written = p.putULong64(key, value);  // nvs_set + nvs_commit: durable on return
     p.end();
     return written == sizeof(uint64_t);
 }
@@ -93,11 +90,9 @@ struct SelfTestCase {
 
 // NIST GCM specification test cases 2 and 4 (AES-128).
 static const SelfTestCase SELFTEST[] = {
-    {"00000000000000000000000000000000", "000000000000000000000000", "",
-     "00000000000000000000000000000000",
+    {"00000000000000000000000000000000", "000000000000000000000000", "", "00000000000000000000000000000000",
      "0388dace60b6a392f328c2b971b2fe78", "ab6e47d42cec13bdf53a67b21257bddf"},
-    {"feffe9928665731c6d6a8f9467308308", "cafebabefacedbaddecaf888",
-     "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+    {"feffe9928665731c6d6a8f9467308308", "cafebabefacedbaddecaf888", "feedfacedeadbeeffeedfacedeadbeefabaddad2",
      "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
      "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
      "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
@@ -112,7 +107,7 @@ bool srijan_esp32_selftest(void)
         unhex(SELFTEST[i].key, key, sizeof key);
         unhex(SELFTEST[i].nonce, nonce, sizeof nonce);
         size_t aad_len = unhex(SELFTEST[i].aad, aad, sizeof aad);
-        size_t len = unhex(SELFTEST[i].pt, pt, sizeof pt);
+        size_t len     = unhex(SELFTEST[i].pt, pt, sizeof pt);
         unhex(SELFTEST[i].ct, ct, sizeof ct);
         unhex(SELFTEST[i].tag, tag, sizeof tag);
 
@@ -129,8 +124,7 @@ bool srijan_esp32_selftest(void)
     return true;
 }
 
-bool srijan_esp32_begin(SrijanContext *ctx, uint8_t node_id,
-                        const uint8_t *key_a_b, const uint8_t *key_b_c)
+bool srijan_esp32_begin(SrijanContext *ctx, uint8_t node_id, const uint8_t *key_a_b, const uint8_t *key_b_c)
 {
     if (!srijan_esp32_selftest()) {
         Serial.println("[SRIJAN] FATAL: AES-GCM self-test FAILED - security disabled, node will not transmit");
@@ -154,8 +148,7 @@ bool srijan_esp32_begin(SrijanContext *ctx, uint8_t node_id,
         ctx->state = SRIJAN_STATE_FAULT;
         return false;
     }
-    Serial.printf("[SRIJAN] Ready: node 0x%02X, boot #%lu, self-test passed\n",
-                  node_id, (unsigned long)ctx->boot_id);
+    Serial.printf("[SRIJAN] Ready: node 0x%02X, boot #%lu, self-test passed\n", node_id, (unsigned long)ctx->boot_id);
     return true;
 }
 

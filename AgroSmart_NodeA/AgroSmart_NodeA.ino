@@ -21,26 +21,26 @@
 // State
 // ═══════════════════════════════════════════════════════════════════════════
 
-static uint32_t g_recordSeq  = 0;
-static uint32_t g_lastTxMs   = 0;
-static uint32_t g_txIntervalMs = TX_INTERVAL_MS;   // this cycle's randomised interval
+static uint32_t g_recordSeq    = 0;
+static uint32_t g_lastTxMs     = 0;
+static uint32_t g_txIntervalMs = TX_INTERVAL_MS;  // this cycle's randomised interval
 static uint32_t nextTxInterval();
-static uint32_t g_lastHbMs   = 0;
-static uint32_t g_bootMs     = 0;
+static uint32_t g_lastHbMs = 0;
+static uint32_t g_bootMs   = 0;
 
 // A transmit failure cannot be reported inside the packet that failed, so it is
 // carried into the NEXT record as HEALTH_NODEA_COMM_FAULT (Node B then sees that the
 // link was unreliable even though this packet arrived).
-static bool     g_lastTxFailed = false;
+static bool g_lastTxFailed = false;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Main Sensor + TX Cycle
 // ═══════════════════════════════════════════════════════════════════════════
 
-static void runCycle() {
+static void runCycle()
+{
     Serial.println("────────────────────────────────────────────────────────────");
-    Serial.printf("[CYCLE] #%lu  uptime=%lus\n",
-                  ++g_recordSeq, (millis() - g_bootMs) / 1000UL);
+    Serial.printf("[CYCLE] #%lu  uptime=%lus\n", ++g_recordSeq, (millis() - g_bootMs) / 1000UL);
 
     MasterSensorRecord r;
     memset(&r, 0, sizeof(r));
@@ -51,16 +51,15 @@ static void runCycle() {
     r.record_sequence = g_recordSeq;
     r.health_flag     = HEALTH_OK;
     if (g_lastTxFailed) r.health_flag |= HEALTH_NODEA_COMM_FAULT;
-    r.gps_valid       = 0;
-    r.latitude        = 0.0f;
-    r.longitude       = 0.0f;
-    r.air_temp        = NAN;
-    r.humidity        = NAN;
-    r.pressure        = NAN;
-    r.rainfall        = NAN;
+    r.gps_valid = 0;
+    r.latitude  = 0.0f;
+    r.longitude = 0.0f;
+    r.air_temp  = NAN;
+    r.humidity  = NAN;
+    r.pressure  = NAN;
+    r.rainfall  = NAN;
 
-    snprintf(r.record_id, sizeof(r.record_id), "NA_%08lX_%04lX",
-             (unsigned long)millis(), (unsigned long)g_recordSeq);
+    snprintf(r.record_id, sizeof(r.record_id), "NA_%08lX_%04lX", (unsigned long)millis(), (unsigned long)g_recordSeq);
 
     // ── 1. Read soil sensor ───────────────────────────────────────────────
     ledSet(PIN_LED_YELLOW, true);
@@ -69,10 +68,10 @@ static void runCycle() {
 
     if (soilOk) {
         ledSet(PIN_LED_GREEN, true);
-        ledSet(PIN_LED_RED,   false);
+        ledSet(PIN_LED_RED, false);
     } else {
         ledSet(PIN_LED_GREEN, false);
-        ledSet(PIN_LED_RED,   true);
+        ledSet(PIN_LED_RED, true);
     }
 
     // ── 1b. GPS position + UTC time (non-blocking; failure is informational) ──
@@ -80,15 +79,13 @@ static void runCycle() {
     {
         GpsStatus g = gpsGetStatus();
         if (g.fixValid) {
-            Serial.printf("[GPS]   FIX  lat=%.6f lon=%.6f  sats=%u hdop=%.1f  time=%s\n",
-                          r.latitude, r.longitude, g.satellites, g.hdop,
-                          r.timestamp_valid ? "GPS" : "none");
+            Serial.printf("[GPS]   FIX  lat=%.6f lon=%.6f  sats=%u hdop=%.1f  time=%s\n", r.latitude, r.longitude,
+                          g.satellites, g.hdop, r.timestamp_valid ? "GPS" : "none");
         } else if (g.charsSeen == 0) {
             Serial.println("[GPS]   NO DATA from module — check wiring/baud/power");
         } else {
-            Serial.printf("[GPS]   searching... sats=%u  NMEA ok=%lu bad=%lu\n",
-                          g.satellites, (unsigned long)g.sentencesOk,
-                          (unsigned long)g.sentencesBad);
+            Serial.printf("[GPS]   searching... sats=%u  NMEA ok=%lu bad=%lu\n", g.satellites,
+                          (unsigned long)g.sentencesOk, (unsigned long)g.sentencesBad);
         }
     }
 
@@ -107,10 +104,8 @@ static void runCycle() {
     }
     g_lastTxFailed = !txOk;
 
-    Serial.printf("[CYCLE] Done  health=0x%02X  soil=%s  tx=%s\n",
-                  r.health_flag,
-                  soilOk ? "OK"    : "FAULT",
-                  txOk   ? "OK"    : "FAULT");
+    Serial.printf("[CYCLE] Done  health=0x%02X  soil=%s  tx=%s\n", r.health_flag, soilOk ? "OK" : "FAULT",
+                  txOk ? "OK" : "FAULT");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -119,11 +114,11 @@ static void runCycle() {
 
 // Radio bring-up with bounded retries. A transient failure at power-on (supply
 // still settling, SPI glitch) must not leave an unattended field node dead.
-static bool startRadioWithRetry() {
+static bool startRadioWithRetry()
+{
     for (uint8_t attempt = 1; attempt <= LORA_INIT_RETRIES; attempt++) {
         if (initLora()) return true;
-        Serial.printf("[INIT]  LoRa init failed (attempt %u/%u)\n",
-                      (unsigned)attempt, (unsigned)LORA_INIT_RETRIES);
+        Serial.printf("[INIT]  LoRa init failed (attempt %u/%u)\n", (unsigned)attempt, (unsigned)LORA_INIT_RETRIES);
         ledAllOff();
         ledSet(PIN_LED_RED, true);
         delay(LORA_INIT_RETRY_MS);
@@ -133,11 +128,12 @@ static bool startRadioWithRetry() {
 
 // Hardware watchdog: if loop() ever stops completing passes (hang, EMI, bug) the
 // chip reboots instead of sitting silent in the field.
-static void armWatchdog() {
+static void armWatchdog()
+{
     const esp_task_wdt_config_t cfg = {
         .timeout_ms     = (uint32_t)WDT_TIMEOUT_MS,
-        .idle_core_mask = 0,        // watch loop() only, not the idle tasks
-        .trigger_panic  = true      // panic + reboot on timeout
+        .idle_core_mask = 0,    // watch loop() only, not the idle tasks
+        .trigger_panic  = true  // panic + reboot on timeout
     };
     // The Arduino core may already have created the task watchdog: reconfigure it
     // in that case, otherwise initialise it.
@@ -155,11 +151,12 @@ static void armWatchdog() {
 // Setup
 // ═══════════════════════════════════════════════════════════════════════════
 
-void setup() {
+void setup()
+{
     Serial.begin(115200);
     while (!Serial && millis() < 3000);
     g_bootMs = millis();
-    initDiagnostics();   // reset reason + persistent reboot counter
+    initDiagnostics();  // reset reason + persistent reboot counter
 
     Serial.println("\n══════════════════════════════════════════");
     Serial.println("   Agrosmart Node A  —  Firmware v2.0");
@@ -173,8 +170,7 @@ void setup() {
 
     if (!startRadioWithRetry()) {
         // Show the fault, wait, then reboot and try again rather than halting forever.
-        Serial.printf("[INIT]  LoRa unavailable - rebooting in %lu s\n",
-                      (unsigned long)(LORA_FAIL_REBOOT_MS / 1000UL));
+        Serial.printf("[INIT]  LoRa unavailable - rebooting in %lu s\n", (unsigned long)(LORA_FAIL_REBOOT_MS / 1000UL));
         ledAllOff();
         ledSet(PIN_LED_RED, true);
         delay(LORA_FAIL_REBOOT_MS);
@@ -182,17 +178,18 @@ void setup() {
     }
 
     Serial.printf("[INIT]  Cycle interval: %lu s\n\n", TX_INTERVAL_MS / 1000UL);
-    armWatchdog();   // after all blocking init, before the first cycle
+    armWatchdog();  // after all blocking init, before the first cycle
 
     // First cycle immediately on boot
     runCycle();
-    g_lastTxMs = millis();
-    g_lastHbMs = millis();
+    g_lastTxMs     = millis();
+    g_lastHbMs     = millis();
     g_txIntervalMs = nextTxInterval();
 }
 
 // Next cycle length: TX_INTERVAL_MS +/- TX_JITTER_MS, from the hardware random generator.
-static uint32_t nextTxInterval() {
+static uint32_t nextTxInterval()
+{
     return TX_INTERVAL_MS - TX_JITTER_MS + (esp_random() % (2UL * TX_JITTER_MS + 1UL));
 }
 
@@ -200,7 +197,8 @@ static uint32_t nextTxInterval() {
 // Loop
 // ═══════════════════════════════════════════════════════════════════════════
 
-void loop() {
+void loop()
+{
     uint32_t now = millis();
 
     // White heartbeat pulse every 30 s — confirms system is alive between TX cycles
@@ -211,12 +209,12 @@ void loop() {
 
     // Main cycle
     if (now - g_lastTxMs >= g_txIntervalMs) {
-        g_lastTxMs = now;
+        g_lastTxMs     = now;
         g_txIntervalMs = nextTxInterval();
         runCycle();
     }
 
-    gpsPoll();   // keep draining NMEA between cycles
-    esp_task_wdt_reset();   // loop() is alive
+    gpsPoll();             // keep draining NMEA between cycles
+    esp_task_wdt_reset();  // loop() is alive
     delay(20);
 }

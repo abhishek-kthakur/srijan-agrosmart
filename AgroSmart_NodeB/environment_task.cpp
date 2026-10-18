@@ -50,9 +50,9 @@
 // ============================================================
 // Hardware Objects (file-scoped — not exposed externally)
 // ============================================================
-static Adafruit_BMP280            bmp;
+static Adafruit_BMP280 bmp;
 static DFRobot_RainfallSensor_I2C rainSensor(&Wire1);
-static RTC_DS3231                 rtc;
+static RTC_DS3231 rtc;
 
 // ============================================================
 // SEN0575 rain gauge helpers (I2C-1)
@@ -92,10 +92,10 @@ static bool rtcReady  = false;
 // to call from uart_task or lora_task on any core.
 // ============================================================
 static struct {
-    float air_temp;   // °C  — NAN if BMP280 offline
-    float pressure;   // hPa — NAN if BMP280 offline
-    float rainfall;   // mm  — NAN if SEN0575 offline
-} envCache = { NAN, NAN, NAN };
+    float air_temp;  // °C  — NAN if BMP280 offline
+    float pressure;  // hPa — NAN if BMP280 offline
+    float rainfall;  // mm  — NAN if SEN0575 offline
+} envCache = {NAN, NAN, NAN};
 
 static SemaphoreHandle_t envMutex = nullptr;
 
@@ -109,12 +109,12 @@ static void logEnvFault(uint8_t severity, const char *message)
 
     entry.severity        = severity;
     entry.boot_time_ms    = (uint32_t)millis();
-    entry.timestamp_valid = 0; // RTC may not be available yet
+    entry.timestamp_valid = 0;  // RTC may not be available yet
 
-    strncpy(entry.source,  "ENV_TASK", sizeof(entry.source) - 1);
-    strncpy(entry.message, message,    sizeof(entry.message) - 1);
+    strncpy(entry.source, "ENV_TASK", sizeof(entry.source) - 1);
+    strncpy(entry.message, message, sizeof(entry.message) - 1);
 
-    pushLog(entry); // → both cloud logQueue and SD sdLogQueue
+    pushLog(entry);  // → both cloud logQueue and SD sdLogQueue
 }
 
 // ============================================================
@@ -126,7 +126,7 @@ static void logEnvFault(uint8_t severity, const char *message)
 uint32_t getNodeBEpoch()
 {
     if (!rtcReady) return 0;
-    if (!lockI2C0(50)) return 0;            // bus busy: caller treats 0 as "time unknown"
+    if (!lockI2C0(50)) return 0;  // bus busy: caller treats 0 as "time unknown"
     DateTime now = rtc.now();
     unlockI2C0();
     // DS3231 that lost power returns 2000-01-01 00:00:00 (epoch 946684800).
@@ -187,8 +187,7 @@ static void waitWithWatchdog(uint32_t totalMs)
 {
     uint32_t remaining = totalMs;
     while (remaining > 0) {
-        uint32_t slice = (remaining < ENV_WATCHDOG_SLICE_MS) ? remaining
-                                                             : ENV_WATCHDOG_SLICE_MS;
+        uint32_t slice = (remaining < ENV_WATCHDOG_SLICE_MS) ? remaining : ENV_WATCHDOG_SLICE_MS;
         vTaskDelay(pdMS_TO_TICKS(slice));
         remaining -= slice;
         healthPing(HTASK_ENV);
@@ -234,8 +233,7 @@ void vEnvironmentTask(void *pvParameters)
         }
         DateTime now = rtc.now();
         unlockI2C0();
-        LOG_INFO("ENV", "DS3231 online. Time: %04d-%02d-%02d %02d:%02d:%02d",
-                 now.year(), now.month(), now.day(),
+        LOG_INFO("ENV", "DS3231 online. Time: %04d-%02d-%02d %02d:%02d:%02d", now.year(), now.month(), now.day(),
                  now.hour(), now.minute(), now.second());
     }
 
@@ -251,11 +249,8 @@ void vEnvironmentTask(void *pvParameters)
     } else {
         bmpReady = true;
         lockI2C0(1000);
-        bmp.setSampling(Adafruit_BMP280::MODE_NORMAL,
-                        Adafruit_BMP280::SAMPLING_X2,
-                        Adafruit_BMP280::SAMPLING_X16,
-                        Adafruit_BMP280::FILTER_X16,
-                        Adafruit_BMP280::STANDBY_MS_500);
+        bmp.setSampling(Adafruit_BMP280::MODE_NORMAL, Adafruit_BMP280::SAMPLING_X2, Adafruit_BMP280::SAMPLING_X16,
+                        Adafruit_BMP280::FILTER_X16, Adafruit_BMP280::STANDBY_MS_500);
         float bootT = bmp.readTemperature();
         float bootP = bmp.readPressure() / 100.0F;
         unlockI2C0();
@@ -267,16 +262,14 @@ void vEnvironmentTask(void *pvParameters)
     // --------------------------------------------------------
     rainReady = tryStartRainSensor();
     if (!rainReady) {
-        LOG_WARN("ENV", "SEN0575 not found on I2C-1 (0x%02X, SDA=%d SCL=%d). Is its mode switch on I2C?",
-                 RAIN_I2C_ADDR, I2C1_SDA_PIN, I2C1_SCL_PIN);
+        LOG_WARN("ENV", "SEN0575 not found on I2C-1 (0x%02X, SDA=%d SCL=%d). Is its mode switch on I2C?", RAIN_I2C_ADDR,
+                 I2C1_SDA_PIN, I2C1_SCL_PIN);
         logEnvFault(ERR_LEVEL_2_OPERATIONAL, "SEN0575 init failed on I2C-1");
     }
 
     // Boot summary
-    LOG_INFO("ENV", "Sensor Boot Summary: RTC:%s BMP280:%s Rain:%s",
-             rtcReady ? "ONLINE" : "OFFLINE",
-             bmpReady ? "ONLINE" : "OFFLINE",
-             rainReady ? "ONLINE" : "OFFLINE");
+    LOG_INFO("ENV", "Sensor Boot Summary: RTC:%s BMP280:%s Rain:%s", rtcReady ? "ONLINE" : "OFFLINE",
+             bmpReady ? "ONLINE" : "OFFLINE", rainReady ? "ONLINE" : "OFFLINE");
 
     // --------------------------------------------------------
     // Sensor Read Loop
@@ -321,7 +314,7 @@ void vEnvironmentTask(void *pvParameters)
                 newRainfall = mm;
             } else {
                 logEnvFault(ERR_LEVEL_2_OPERATIONAL, "SEN0575 read failed (I2C-1)");
-                rainReady = false;                       // re-initialise next cycle
+                rainReady = false;  // re-initialise next cycle
             }
         }
 

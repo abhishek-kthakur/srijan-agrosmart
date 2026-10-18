@@ -57,8 +57,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Internal state
 // ─────────────────────────────────────────────────────────────────────────────
-static bool     sdAvailable  = false;
-static uint32_t bootMillis   = 0;   // captured once at vSdTask start for nodate filenames
+static bool sdAvailable    = false;
+static uint32_t bootMillis = 0;  // captured once at vSdTask start for nodate filenames
 // spiSD (dedicated HSPI bus for the SD card) is defined in AgroSmart_NodeB.ino
 // and declared in sd_bus.h, so setup() and this task share one bus object.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,7 +68,7 @@ static void sanitize(char *str)
 {
     if (!str) return;
     for (; *str; str++) {
-        if (*str == ',')                *str = ';';
+        if (*str == ',') *str = ';';
         if (*str == '\n' || *str == '\r') *str = ' ';
     }
 }
@@ -83,7 +83,7 @@ static void sanitize(char *str)
 static void fmtFloat(char *buf, size_t bufsz, float val, uint8_t decimals = 2)
 {
     if (isnan(val)) {
-        buf[0] = '\0';   // empty field — produces ,, in the CSV row
+        buf[0] = '\0';  // empty field — produces ,, in the CSV row
     } else {
         snprintf(buf, bufsz, "%.*f", (int)decimals, (double)val);
     }
@@ -95,15 +95,13 @@ static void fmtFloat(char *buf, size_t bufsz, float val, uint8_t decimals = 2)
 // Only one directory deep — no recursive mkdir needed.
 // Returns false when epoch == 0 (RTC offline); caller uses nodate fallback.
 // ─────────────────────────────────────────────────────────────────────────────
-static bool buildFilePath(uint32_t epoch, const char *base,
-                          char *out, size_t outsz)
+static bool buildFilePath(uint32_t epoch, const char *base, char *out, size_t outsz)
 {
     if (epoch == 0) return false;
     time_t raw = (time_t)epoch;
     struct tm t;
     if (!gmtime_r(&raw, &t)) return false;
-    snprintf(out, outsz, "%s/%04d-%02d.csv",
-             base, t.tm_year + 1900, t.tm_mon + 1);
+    snprintf(out, outsz, "%s/%04d-%02d.csv", base, t.tm_year + 1900, t.tm_mon + 1);
     return true;
 }
 
@@ -116,16 +114,13 @@ static bool buildFilePath(uint32_t epoch, const char *base,
 // ─────────────────────────────────────────────────────────────────────────────
 static void nodatePath(const char *base, char *out, size_t outsz)
 {
-    snprintf(out, outsz, "%s/nodate_boot_%08lu.csv",
-             base, (unsigned long)bootMillis);
+    snprintf(out, outsz, "%s/nodate_boot_%08lu.csv", base, (unsigned long)bootMillis);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // humanTime() — fill human-readable date/time strings from epoch
 // ─────────────────────────────────────────────────────────────────────────────
-static void humanTime(uint32_t epoch,
-                      char *dateBuf, size_t dateSz,
-                      char *timeBuf, size_t timeSz)
+static void humanTime(uint32_t epoch, char *dateBuf, size_t dateSz, char *timeBuf, size_t timeSz)
 {
     strncpy(dateBuf, "nodate", dateSz);
     strncpy(timeBuf, "notime", timeSz);
@@ -133,10 +128,8 @@ static void humanTime(uint32_t epoch,
     time_t raw = (time_t)epoch;
     struct tm t;
     if (!gmtime_r(&raw, &t)) return;
-    snprintf(dateBuf, dateSz, "%04d-%02d-%02d",
-             t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
-    snprintf(timeBuf, timeSz, "%02d:%02d:%02d",
-             t.tm_hour, t.tm_min, t.tm_sec);
+    snprintf(dateBuf, dateSz, "%04d-%02d-%02d", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday);
+    snprintf(timeBuf, timeSz, "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -205,35 +198,34 @@ static void writeSensorRow(const MasterSensorRecord &r)
 
     if (!lockSPI(500)) return;
 
-    File f = openForAppend(filepath,
-        "record_id,timestamp_epoch,date,time,"
-        "vwc_pct,soil_temp_c,ec_ds_m,ph,"
-        "nitrogen_mg,phosphorus_mg,potassium_mg,"
-        "air_temp_c,humidity_pct,pressure_hpa,rainfall_mm,"
-        "gps_valid,latitude,longitude,health_flag");
+    File f = openForAppend(filepath, "record_id,timestamp_epoch,date,time,"
+                                     "vwc_pct,soil_temp_c,ec_ds_m,ph,"
+                                     "nitrogen_mg,phosphorus_mg,potassium_mg,"
+                                     "air_temp_c,humidity_pct,pressure_hpa,rainfall_mm,"
+                                     "gps_valid,latitude,longitude,health_flag");
 
     if (f) {
         char date[12], time_[10];
         humanTime(r.timestamp_epoch, date, sizeof(date), time_, sizeof(time_));
 
         char vwc[10], st[10], ec[10], ph[10];
-        char n[10],   p[10],  k[10];
-        char at[10],  hum[10], pres[10], rain[10];
+        char n[10], p[10], k[10];
+        char at[10], hum[10], pres[10], rain[10];
         char lat[14], lon[14];
 
-        fmtFloat(vwc,  sizeof(vwc),  r.vwc_percent);
-        fmtFloat(st,   sizeof(st),   r.soil_temp);
-        fmtFloat(ec,   sizeof(ec),   r.ec, 3);
-        fmtFloat(ph,   sizeof(ph),   r.ph, 2);
-        fmtFloat(n,    sizeof(n),    r.nitrogen,   1);
-        fmtFloat(p,    sizeof(p),    r.phosphorus, 1);
-        fmtFloat(k,    sizeof(k),    r.potassium,  1);
-        fmtFloat(at,   sizeof(at),   r.air_temp);
-        fmtFloat(hum,  sizeof(hum),  r.humidity);
-        fmtFloat(pres, sizeof(pres), r.pressure,   1);
-        fmtFloat(rain, sizeof(rain), r.rainfall,   2);
-        fmtFloat(lat,  sizeof(lat),  r.latitude,   6);
-        fmtFloat(lon,  sizeof(lon),  r.longitude,  6);
+        fmtFloat(vwc, sizeof(vwc), r.vwc_percent);
+        fmtFloat(st, sizeof(st), r.soil_temp);
+        fmtFloat(ec, sizeof(ec), r.ec, 3);
+        fmtFloat(ph, sizeof(ph), r.ph, 2);
+        fmtFloat(n, sizeof(n), r.nitrogen, 1);
+        fmtFloat(p, sizeof(p), r.phosphorus, 1);
+        fmtFloat(k, sizeof(k), r.potassium, 1);
+        fmtFloat(at, sizeof(at), r.air_temp);
+        fmtFloat(hum, sizeof(hum), r.humidity);
+        fmtFloat(pres, sizeof(pres), r.pressure, 1);
+        fmtFloat(rain, sizeof(rain), r.rainfall, 2);
+        fmtFloat(lat, sizeof(lat), r.latitude, 6);
+        fmtFloat(lon, sizeof(lon), r.longitude, 6);
 
         char row[384];
         snprintf(row, sizeof(row),
@@ -242,11 +234,8 @@ static void writeSensorRow(const MasterSensorRecord &r)
                  "%s,%s,%s,"
                  "%s,%s,%s,%s,"
                  "%u,%s,%s,0x%02X\n",
-                 r.record_id, (unsigned long)r.timestamp_epoch, date, time_,
-                 vwc, st, ec, ph,
-                 n, p, k,
-                 at, hum, pres, rain,
-                 r.gps_valid, lat, lon, r.health_flag);
+                 r.record_id, (unsigned long)r.timestamp_epoch, date, time_, vwc, st, ec, ph, n, p, k, at, hum, pres,
+                 rain, r.gps_valid, lat, lon, r.health_flag);
 
         if (f.print(row) == 0) sdAvailable = false;
         f.flush();
@@ -277,22 +266,21 @@ static void writeDecisionRow(const IrrigationDecision &d)
 
     if (!lockSPI(500)) return;
 
-    File f = openForAppend(filepath,
-        "decision_id,record_id,timestamp_epoch,date,time,"
-        "taw_mm,raw_mm,deficit_mm,vpd_kpa,"
-        "gross_required_l,irrigation_required,"
-        "decision_reason,status_flag");
+    File f = openForAppend(filepath, "decision_id,record_id,timestamp_epoch,date,time,"
+                                     "taw_mm,raw_mm,deficit_mm,vpd_kpa,"
+                                     "gross_required_l,irrigation_required,"
+                                     "decision_reason,status_flag");
 
     if (f) {
         char date[12], time_[10];
         humanTime(d.timestamp_epoch, date, sizeof(date), time_, sizeof(time_));
 
         char taw[10], raw_[10], def[10], vpd[10], grl[10];
-        fmtFloat(taw,  sizeof(taw),  d.taw_mm);
+        fmtFloat(taw, sizeof(taw), d.taw_mm);
         fmtFloat(raw_, sizeof(raw_), d.raw_mm);
-        fmtFloat(def,  sizeof(def),  d.deficit_mm);
-        fmtFloat(vpd,  sizeof(vpd),  d.vpd_kpa, 3);
-        fmtFloat(grl,  sizeof(grl),  d.gross_required_l, 1);
+        fmtFloat(def, sizeof(def), d.deficit_mm);
+        fmtFloat(vpd, sizeof(vpd), d.vpd_kpa, 3);
+        fmtFloat(grl, sizeof(grl), d.gross_required_l, 1);
 
         char row[256];
         snprintf(row, sizeof(row),
@@ -300,11 +288,8 @@ static void writeDecisionRow(const IrrigationDecision &d)
                  "%s,%s,%s,%s,"
                  "%s,%u,"
                  "0x%02X,0x%02X\n",
-                 d.decision_id, d.record_id,
-                 (unsigned long)d.timestamp_epoch, date, time_,
-                 taw, raw_, def, vpd,
-                 grl, d.irrigation_required,
-                 d.decision_reason, d.status_flag);
+                 d.decision_id, d.record_id, (unsigned long)d.timestamp_epoch, date, time_, taw, raw_, def, vpd, grl,
+                 d.irrigation_required, d.decision_reason, d.status_flag);
 
         if (f.print(row) == 0) sdAvailable = false;
         f.flush();
@@ -333,9 +318,8 @@ static void writeIrrigationRow(const IrrigationFeedbackLog &log)
 
     if (!lockSPI(500)) return;
 
-    File f = openForAppend(filepath,
-        "timestamp_epoch,date,time,command_id,"
-        "delivered_l,flow_lpm,runtime_sec,battery_v,status_flag");
+    File f = openForAppend(filepath, "timestamp_epoch,date,time,command_id,"
+                                     "delivered_l,flow_lpm,runtime_sec,battery_v,status_flag");
 
     if (f) {
         char date[12], time_[10];
@@ -350,10 +334,8 @@ static void writeIrrigationRow(const IrrigationFeedbackLog &log)
         snprintf(row, sizeof(row),
                  "%lu,%s,%s,%s,"
                  "%s,%s,%u,%s,0x%02X\n",
-                 (unsigned long)log.timestamp_epoch, date, time_,
-                 log.feedback.command_id,
-                 del, flw, log.feedback.runtime_sec, bat,
-                 log.feedback.status_flag);
+                 (unsigned long)log.timestamp_epoch, date, time_, log.feedback.command_id, del, flw,
+                 log.feedback.runtime_sec, bat, log.feedback.status_flag);
 
         if (f.print(row) == 0) sdAvailable = false;
         f.flush();
@@ -380,24 +362,21 @@ static void writeLogRow(const SystemEventLog &entry)
 
     if (!lockSPI(500)) return;
 
-    File f = openForAppend(filepath,
-        "timestamp_epoch,boot_time_ms,record_sequence,severity,source,message");
+    File f = openForAppend(filepath, "timestamp_epoch,boot_time_ms,record_sequence,severity,source,message");
 
     if (f) {
         char src[sizeof(entry.source)];
         char msg[sizeof(entry.message)];
-        strncpy(src, entry.source,  sizeof(src)  - 1); src[sizeof(src)  - 1] = '\0';
-        strncpy(msg, entry.message, sizeof(msg) - 1);  msg[sizeof(msg) - 1] = '\0';
+        strncpy(src, entry.source, sizeof(src) - 1);
+        src[sizeof(src) - 1] = '\0';
+        strncpy(msg, entry.message, sizeof(msg) - 1);
+        msg[sizeof(msg) - 1] = '\0';
         sanitize(src);
         sanitize(msg);
 
         char row[256];
-        snprintf(row, sizeof(row),
-                 "%lu,%lu,%lu,%u,%s,\"%s\"\n",
-                 (unsigned long)entry.timestamp_epoch,
-                 (unsigned long)entry.boot_time_ms,
-                 (unsigned long)entry.record_sequence,
-                 entry.severity, src, msg);
+        snprintf(row, sizeof(row), "%lu,%lu,%lu,%u,%s,\"%s\"\n", (unsigned long)entry.timestamp_epoch,
+                 (unsigned long)entry.boot_time_ms, (unsigned long)entry.record_sequence, entry.severity, src, msg);
 
         if (f.print(row) == 0) sdAvailable = false;
         f.flush();
@@ -420,22 +399,17 @@ static void writeBootRecord(uint64_t cardMB)
 
     if (!SD.exists("/BOOT")) SD.mkdir("/BOOT");
 
-    File f = openForAppend("/BOOT/boot_log.csv",
-        "boot_millis,firmware_version,node_id,sd_capacity_mb,free_heap_bytes");
+    File f = openForAppend("/BOOT/boot_log.csv", "boot_millis,firmware_version,node_id,sd_capacity_mb,free_heap_bytes");
 
     if (f) {
         char row[128];
-        snprintf(row, sizeof(row),
-                 "%lu,%s,%s,%llu,%lu\n",
-                 (unsigned long)millis(),
-                 FIRMWARE_VERSION, NODE_ID,
-                 (unsigned long long)cardMB,
-                 (unsigned long)ESP.getFreeHeap());
+        snprintf(row, sizeof(row), "%lu,%s,%s,%llu,%lu\n", (unsigned long)millis(), FIRMWARE_VERSION, NODE_ID,
+                 (unsigned long long)cardMB, (unsigned long)ESP.getFreeHeap());
         f.print(row);
         f.flush();
         f.close();
-        LOG_INFO("SD", "Boot record written. Firmware=%s  Heap=%lu B",
-                 FIRMWARE_VERSION, (unsigned long)ESP.getFreeHeap());
+        LOG_INFO("SD", "Boot record written. Firmware=%s  Heap=%lu B", FIRMWARE_VERSION,
+                 (unsigned long)ESP.getFreeHeap());
     }
 
     unlockSPI();
@@ -448,7 +422,7 @@ void vSdTask(void *pvParameters)
 {
     (void)pvParameters;
 
-    bootMillis = millis();   // capture for nodate_boot_<millis> filenames
+    bootMillis = millis();  // capture for nodate_boot_<millis> filenames
 
     LOG_INFO("SD", "Task starting...");
 
@@ -466,8 +440,7 @@ void vSdTask(void *pvParameters)
 
         // Pre-create all top-level directories — no midnight mkdir surprises
         if (lockSPI(1000)) {
-            const char *dirs[] = { "/CONFIG", "/SENSOR", "/DECISIONS",
-                                   "/IRRIGATION", "/LOGS", "/BOOT" };
+            const char *dirs[] = {"/CONFIG", "/SENSOR", "/DECISIONS", "/IRRIGATION", "/LOGS", "/BOOT"};
             for (const char *d : dirs) {
                 if (!SD.exists(d)) SD.mkdir(d);
             }
@@ -481,9 +454,9 @@ void vSdTask(void *pvParameters)
     }
 
     // ── Main Loop ─────────────────────────────────────────────────────────────
-    CloudPayload          payload;
+    CloudPayload payload;
     IrrigationFeedbackLog irrLog;
-    SystemEventLog        logEntry;
+    SystemEventLog logEntry;
 
     for (;;) {
         healthPing(HTASK_SD);
@@ -510,23 +483,20 @@ void vSdTask(void *pvParameters)
             // LOGS and IRRIGATION are kept: they are small and safety-critical.
             // SENSOR/DECISION rows are the high-volume data; drop them to buy time.
             if (sdQueue != nullptr) {
-                while (xQueueReceive(sdQueue, &payload, 0) == pdPASS) { /* discard */ }
+                while (xQueueReceive(sdQueue, &payload, 0) == pdPASS) { /* discard */
+                }
             }
             LOG_WARN("SD", "Storage critical — SENSOR/DECISION writes suppressed");
         } else {
             // 1. SENSOR + DECISIONS (drain fully each tick — highest agronomic value)
-            while (sdQueue != nullptr &&
-                   xQueueReceive(sdQueue, &payload, 0) == pdPASS)
-            {
+            while (sdQueue != nullptr && xQueueReceive(sdQueue, &payload, 0) == pdPASS) {
                 writeSensorRow(payload.sensorRecord);
                 if (payload.hasDecision) writeDecisionRow(payload.decision);
             }
         }
 
         // 2. IRRIGATION — always write; pump ACKs are the legal/audit record
-        while (irrigationLogQueue != nullptr &&
-               xQueueReceive(irrigationLogQueue, &irrLog, 0) == pdPASS)
-        {
+        while (irrigationLogQueue != nullptr && xQueueReceive(irrigationLogQueue, &irrLog, 0) == pdPASS) {
             writeIrrigationRow(irrLog);
         }
 
@@ -534,10 +504,7 @@ void vSdTask(void *pvParameters)
         // Reads sdLogQueue (SD-dedicated copy) — cloud_task reads logQueue independently.
         // Every log entry is pushed to both by pushLog() in queues.h.
         uint8_t logBatch = 0;
-        while (logBatch < 5 &&
-               sdLogQueue != nullptr &&
-               xQueueReceive(sdLogQueue, &logEntry, 0) == pdPASS)
-        {
+        while (logBatch < 5 && sdLogQueue != nullptr && xQueueReceive(sdLogQueue, &logEntry, 0) == pdPASS) {
             writeLogRow(logEntry);
             logBatch++;
         }

@@ -19,7 +19,7 @@ TEST(a_fresh_issuer_has_a_valid_current_token_and_no_previous)
     CHECK(c.current != 0);
     CHECK_EQ(c.previous, 0);
     CHECK(challenge_issuer_accepts(&c, c.current));
-    CHECK(!challenge_issuer_accepts(&c, 0));                     // token 0 is never valid, even with previous == 0
+    CHECK(!challenge_issuer_accepts(&c, 0));  // token 0 is never valid, even with previous == 0
     CHECK(!challenge_issuer_accepts(&c, 12345));
 }
 
@@ -40,11 +40,11 @@ TEST(only_the_current_and_the_previous_token_are_accepted)
     uint32_t t1 = c.current;
     uint32_t t2 = challenge_issuer_rotate(&c, 222);
     CHECK(challenge_issuer_accepts(&c, t2));
-    CHECK(challenge_issuer_accepts(&c, t1));                     // previous still valid
+    CHECK(challenge_issuer_accepts(&c, t1));  // previous still valid
     uint32_t t3 = challenge_issuer_rotate(&c, 333);
     CHECK(challenge_issuer_accepts(&c, t3));
     CHECK(challenge_issuer_accepts(&c, t2));
-    CHECK(!challenge_issuer_accepts(&c, t1));                    // two periods old: expired
+    CHECK(!challenge_issuer_accepts(&c, t1));  // two periods old: expired
     challenge_issuer_rotate(&c, 444);
     CHECK(!challenge_issuer_accepts(&c, t2));
 }
@@ -56,7 +56,7 @@ TEST(rotation_never_repeats_a_recent_token_even_with_a_stuck_random_source)
     uint32_t seen_prev = 0;
     for (int i = 0; i < 1000; i++) {
         uint32_t before = c.current;
-        uint32_t t = challenge_issuer_rotate(&c, 7);            // the random source returns the same value every time
+        uint32_t t      = challenge_issuer_rotate(&c, 7);  // the random source returns the same value every time
         CHECK(t != 0);
         CHECK(t != before);
         CHECK(t != seen_prev);
@@ -71,7 +71,7 @@ TEST(holder_returns_nothing_until_a_token_was_heard)
     challenge_holder_init(&h);
     uint32_t t = 99;
     CHECK(!challenge_holder_get(&h, 1000, 100000, &t));
-    CHECK_EQ(t, 99);                                             // output untouched on failure
+    CHECK_EQ(t, 99);  // output untouched on failure
 }
 
 TEST(holder_expires_old_tokens_and_replaces_them_with_newer_ones)
@@ -82,8 +82,8 @@ TEST(holder_expires_old_tokens_and_replaces_them_with_newer_ones)
     uint32_t t = 0;
     CHECK(challenge_holder_get(&h, 10000, 100000, &t));
     CHECK_EQ(t, 0xAAAA);
-    CHECK(challenge_holder_get(&h, 110000, 100000, &t));         // exactly at the limit: still valid
-    CHECK(!challenge_holder_get(&h, 110001, 100000, &t));        // one ms past: refused
+    CHECK(challenge_holder_get(&h, 110000, 100000, &t));   // exactly at the limit: still valid
+    CHECK(!challenge_holder_get(&h, 110001, 100000, &t));  // one ms past: refused
     challenge_holder_update(&h, 0xBBBB, 120000);
     CHECK(challenge_holder_get(&h, 130000, 100000, &t));
     CHECK_EQ(t, 0xBBBB);
@@ -97,7 +97,7 @@ TEST(holder_ignores_a_zero_token_from_a_node_on_old_firmware)
     uint32_t t = 0;
     CHECK(!challenge_holder_get(&h, 5000, 100000, &t));
     challenge_holder_update(&h, 0x1111, 6000);
-    challenge_holder_update(&h, 0, 7000);                        // a later zero must not wipe a good token
+    challenge_holder_update(&h, 0, 7000);  // a later zero must not wipe a good token
     CHECK(challenge_holder_get(&h, 7000, 100000, &t));
     CHECK_EQ(t, 0x1111);
 }
@@ -106,10 +106,10 @@ TEST(holder_age_is_correct_across_the_millis_wraparound)
 {
     ChallengeHolder h;
     challenge_holder_init(&h);
-    challenge_holder_update(&h, 0xCAFE, 0xFFFFFF00u);            // heard just before millis() wraps
+    challenge_holder_update(&h, 0xCAFE, 0xFFFFFF00u);  // heard just before millis() wraps
     uint32_t t = 0;
-    CHECK(challenge_holder_get(&h, 0x00000100u, 1000, &t));      // 512 ms later, after the wrap
-    CHECK(!challenge_holder_get(&h, 0x00001000u, 1000, &t));     // 4.4 s later
+    CHECK(challenge_holder_get(&h, 0x00000100u, 1000, &t));   // 512 ms later, after the wrap
+    CHECK(!challenge_holder_get(&h, 0x00001000u, 1000, &t));  // 4.4 s later
 }
 
 TEST(simulation_a_live_commander_is_always_accepted_and_a_recording_always_expires)
@@ -124,12 +124,15 @@ TEST(simulation_a_live_commander_is_always_accepted_and_a_recording_always_expir
     challenge_holder_init(&h);
     const uint32_t MAX_AGE_MS = 100000;
 
-    struct Recording { uint32_t token; int rotations_at_record; };
+    struct Recording {
+        uint32_t token;
+        int rotations_at_record;
+    };
     std::vector<Recording> recordings;
 
-    uint32_t now_ms = 5000;
+    uint32_t now_ms            = 5000;
     uint32_t next_heartbeat_ms = 5000;
-    int rotations = 0;
+    int rotations              = 0;
     long sent = 0, withheld = 0, replays_checked = 0;
     const uint32_t END = 3u * 24u * 3600u * 1000u;
 
@@ -143,7 +146,7 @@ TEST(simulation_a_live_commander_is_always_accepted_and_a_recording_always_expir
         if (now_ms % 7000u == 0) {
             uint32_t token = 0;
             if (challenge_holder_get(&h, now_ms, MAX_AGE_MS, &token)) {
-                CHECK(challenge_issuer_accepts(&c, token));      // a live command is never rejected
+                CHECK(challenge_issuer_accepts(&c, token));  // a live command is never rejected
                 sent++;
                 if (recordings.size() < 2000) recordings.push_back({token, rotations});
             } else {
@@ -163,7 +166,7 @@ TEST(simulation_a_live_commander_is_always_accepted_and_a_recording_always_expir
     }
     CHECK(sent > 10000);
     CHECK(replays_checked > 100000);
-    CHECK(withheld < sent / 4);                                  // an occasional lost heartbeat only delays, never starves
+    CHECK(withheld < sent / 4);  // an occasional lost heartbeat only delays, never starves
 }
 
 int main()

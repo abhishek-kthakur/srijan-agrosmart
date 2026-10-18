@@ -10,19 +10,16 @@ const RgbColor LED_COLOR_TEAL  = {0, 200, 150};
 
 // Half-sine for the breathing pattern: 60 steps x 50 ms = 3 s. Steps 33..59 are zero, so the LED
 // is fully off for the second half of the cycle ("breathe in, pause").
-static const uint16_t kBreatheLut[60] = {
-       0,  142,  284,  424,  561,  693,  819,  938, 1048, 1148,
-    1238, 1317, 1383, 1437, 1478, 1505, 1518, 1518, 1505, 1478,
-    1437, 1383, 1317, 1238, 1148, 1048,  938,  819,  693,  561,
-     424,  284,  142,    0,    0,    0,    0,    0,    0,    0,
-       0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
-       0,    0,    0,    0,    0,    0,    0,    0,    0,    0
-};
+static const uint16_t kBreatheLut[60] = {0,    142,  284,  424,  561,  693,  819,  938,  1048, 1148, 1238, 1317,
+                                         1383, 1437, 1478, 1505, 1518, 1518, 1505, 1478, 1437, 1383, 1317, 1238,
+                                         1148, 1048, 938,  819,  693,  561,  424,  284,  142,  0,    0,    0,
+                                         0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
+                                         0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0};
 
 static LedState make(RgbColor color, LedPattern pattern)
 {
     LedState s;
-    s.color = color;
+    s.color   = color;
     s.pattern = pattern;
     return s;
 }
@@ -40,15 +37,15 @@ void led_compute(const LedInputs &in, LedState out[LED_COUNT])
 
     // ── LED 1: radio links (colour) and WiFi (solid vs slow blink) ──────────
     const bool anyAlive = in.node_a_alive || in.node_c_alive;
-    const bool anySeen = in.node_a_seen || in.node_c_seen;
+    const bool anySeen  = in.node_a_seen || in.node_c_seen;
     if (in.node_a_alive && in.node_c_alive) {
         out[LED_IDX_LINKS] = make(LED_COLOR_BLUE, in.wifi_up ? PAT_SOLID : PAT_BLINK_SLOW);
     } else if (anyAlive) {
         out[LED_IDX_LINKS] = make(LED_COLOR_CYAN, in.wifi_up ? PAT_SOLID : PAT_BLINK_SLOW);
     } else if (anySeen) {
-        out[LED_IDX_LINKS] = make(LED_COLOR_RED, PAT_BLINK_SLOW);   // had a link, lost it
+        out[LED_IDX_LINKS] = make(LED_COLOR_RED, PAT_BLINK_SLOW);  // had a link, lost it
     } else {
-        out[LED_IDX_LINKS] = make(LED_COLOR_OFF, PAT_OFF);          // nothing heard since boot
+        out[LED_IDX_LINKS] = make(LED_COLOR_OFF, PAT_OFF);  // nothing heard since boot
     }
 
     // ── LED 2: pump / actuator ──────────────────────────────────────────────
@@ -66,19 +63,13 @@ void led_compute(const LedInputs &in, LedState out[LED_COUNT])
 uint16_t led_pattern_level(LedPattern pattern, uint32_t tick)
 {
     switch (pattern) {
-        case PAT_SOLID:
-            return LED_PWM_MAX;
-        case PAT_DIM:
-            return LED_PWM_DIM_LEVEL;
-        case PAT_BLINK_SLOW:
-            return (tick % 20) < 12 ? LED_PWM_MAX : 0;       // 600 ms on, 400 ms off
-        case PAT_BLINK_FAST:
-            return (tick % 5) < 2 ? LED_PWM_MAX : 0;         // 100 ms on, 150 ms off
-        case PAT_BREATHE:
-            return kBreatheLut[tick % 60];
+        case PAT_SOLID: return LED_PWM_MAX;
+        case PAT_DIM: return LED_PWM_DIM_LEVEL;
+        case PAT_BLINK_SLOW: return (tick % 20) < 12 ? LED_PWM_MAX : 0;  // 600 ms on, 400 ms off
+        case PAT_BLINK_FAST: return (tick % 5) < 2 ? LED_PWM_MAX : 0;    // 100 ms on, 150 ms off
+        case PAT_BREATHE: return kBreatheLut[tick % 60];
         case PAT_OFF:
-        default:
-            return 0;
+        default: return 0;
     }
 }
 

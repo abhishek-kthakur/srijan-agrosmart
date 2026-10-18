@@ -19,10 +19,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
 
 enum CloudVerdict {
-    CLOUD_DONE = 0,     // stored (or already stored): remove from the queue
-    CLOUD_RETRY,        // transient problem: keep it and try again later
-    CLOUD_DROP,         // permanent rejection: retrying cannot help, discard it (and log loudly)
-    CLOUD_RETRY_FK      // a referenced row is missing: retry a bounded number of times, then drop
+    CLOUD_DONE = 0,  // stored (or already stored): remove from the queue
+    CLOUD_RETRY,     // transient problem: keep it and try again later
+    CLOUD_DROP,      // permanent rejection: retrying cannot help, discard it (and log loudly)
+    CLOUD_RETRY_FK   // a referenced row is missing: retry a bounded number of times, then drop
 };
 
 // `body` is the (possibly truncated) response text, or NULL if it could not be read. It is only
@@ -31,14 +31,14 @@ static inline CloudVerdict cloud_classify(int http_code, const char *body = 0)
 {
     if (http_code >= 200 && http_code < 300) return CLOUD_DONE;
     if (http_code == 409) {
-        if (body && strstr(body, "23503") != 0) return CLOUD_RETRY_FK;   // foreign-key violation
-        return CLOUD_DONE;                                               // duplicate (or unknown): already there
+        if (body && strstr(body, "23503") != 0) return CLOUD_RETRY_FK;  // foreign-key violation
+        return CLOUD_DONE;                                              // duplicate (or unknown): already there
     }
-    if (http_code <= 0) return CLOUD_RETRY;                    // no connection / timeout / library error
+    if (http_code <= 0) return CLOUD_RETRY;  // no connection / timeout / library error
     if (http_code == 408 || http_code == 425 || http_code == 429) return CLOUD_RETRY;
     // 401/403 usually mean a bad or expired key: that is fixable and affects every record, so keep the
     // data and keep trying rather than discarding a whole backlog.
     if (http_code == 401 || http_code == 403) return CLOUD_RETRY;
-    if (http_code >= 400 && http_code < 500) return CLOUD_DROP;   // 400, 404, 422...: this payload is bad
-    return CLOUD_RETRY;                                        // 5xx and anything unexpected
+    if (http_code >= 400 && http_code < 500) return CLOUD_DROP;  // 400, 404, 422...: this payload is bad
+    return CLOUD_RETRY;                                          // 5xx and anything unexpected
 }

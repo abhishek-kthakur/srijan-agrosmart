@@ -52,27 +52,28 @@
 #else
 #error "SRIJAN_ENABLED is 1 but srijan_keys.h is missing: run python tools/gen_srijan_keys.py"
 #endif
-static_assert(NODE_A_ADDRESS == SRIJAN_NODE_A && NODE_B_ADDRESS == SRIJAN_NODE_B &&
-              NODE_C_ADDRESS == SRIJAN_NODE_C, "SRIJAN node addresses must equal lora_protocol.h");
+static_assert(NODE_A_ADDRESS == SRIJAN_NODE_A && NODE_B_ADDRESS == SRIJAN_NODE_B && NODE_C_ADDRESS == SRIJAN_NODE_C,
+              "SRIJAN node addresses must equal lora_protocol.h");
 static_assert(sizeof(MasterSensorRecord) <= SRIJAN_MAX_PAYLOAD && sizeof(NodeCCommand) <= SRIJAN_MAX_PAYLOAD &&
-              sizeof(NodeCFeedback) <= SRIJAN_MAX_PAYLOAD, "payload too big for a SRIJAN frame");
+                  sizeof(NodeCFeedback) <= SRIJAN_MAX_PAYLOAD,
+              "payload too big for a SRIJAN frame");
 static_assert(PACKET_IRRIGATION_COMMAND == SRIJAN_TYPE_COMMAND && PACKET_IRRIGATION_COMPLETE == SRIJAN_TYPE_COMPLETE &&
-              FLAG_EMERGENCY == SRIJAN_FLAG_EMERGENCY,
+                  FLAG_EMERGENCY == SRIJAN_FLAG_EMERGENCY,
               "SRIJAN's replay-persistence rules assume these values equal the protocol's: keep them in sync");
 static SrijanContext g_srijan;
-static bool          g_securityReady = false;
+static bool g_securityReady = false;
 // The sealed bytes of the command being delivered. A retry re-sends THESE bytes, so Node C
 // sees the same (boot_id, seq) and can recognise a retransmission instead of a new command.
-static uint8_t       g_cmdFrame[SRIJAN_MAX_FRAME];
-static size_t        g_cmdFrameLen = 0;
+static uint8_t g_cmdFrame[SRIJAN_MAX_FRAME];
+static size_t g_cmdFrameLen = 0;
 #else
-static uint16_t      s_outboundSeq = 0;       // legacy (CRC16) frame sequence
+static uint16_t s_outboundSeq = 0;  // legacy (CRC16) frame sequence
 #endif
 
 // Freshness token of Node C's latest heartbeat (srijan_challenge.h). Every irrigation command is
 // stamped with it, so a recorded command stops working after about two heartbeat periods.
 static ChallengeHolder g_challenge;
-static volatile bool   g_commandPathReady = false;   // mirrored for decision_task (single-byte, race-free)
+static volatile bool g_commandPathReady = false;  // mirrored for decision_task (single-byte, race-free)
 
 bool loraCommandPathReady()
 {
@@ -83,15 +84,15 @@ bool loraCommandPathReady()
 // Forward declarations
 // ─────────────────────────────────────────────────────────────────────────────
 static uint16_t crc16Modbus(const uint8_t *data, size_t length);
-static void     handleSensorPacket(const uint8_t *buf, int size);
-static void     handleFeedbackPacket(const uint8_t *buf, int size);
-static void     handleHeartbeatPacket(const uint8_t *buf, int size);
-static bool     transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry);
-static void     handleAckPacket(const uint8_t *buf, int size);
-static void     processSensorRecord(const MasterSensorRecord &payload);
-static void     processFeedback(const NodeCFeedback &payload);
-static void     processHeartbeat(const NodeCHeartbeat &payload);
-static void     processAck(uint16_t ackSeq, uint8_t ackStatus);
+static void handleSensorPacket(const uint8_t *buf, int size);
+static void handleFeedbackPacket(const uint8_t *buf, int size);
+static void handleHeartbeatPacket(const uint8_t *buf, int size);
+static bool transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry);
+static void handleAckPacket(const uint8_t *buf, int size);
+static void processSensorRecord(const MasterSensorRecord &payload);
+static void processFeedback(const NodeCFeedback &payload);
+static void processHeartbeat(const NodeCHeartbeat &payload);
+static void processAck(uint16_t ackSeq, uint8_t ackStatus);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CRC-16/Modbus
@@ -102,8 +103,12 @@ static uint16_t crc16Modbus(const uint8_t *data, size_t length)
     for (size_t i = 0; i < length; i++) {
         crc ^= (uint16_t)data[i];
         for (int b = 0; b < 8; b++) {
-            if (crc & 0x0001) { crc >>= 1; crc ^= 0xA001; }
-            else              { crc >>= 1; }
+            if (crc & 0x0001) {
+                crc >>= 1;
+                crc ^= 0xA001;
+            } else {
+                crc >>= 1;
+            }
         }
     }
     return crc;
@@ -116,8 +121,7 @@ static uint16_t crc16Modbus(const uint8_t *data, size_t length)
 static void handleSensorPacket(const uint8_t *buf, int size)
 {
     if (size != (int)sizeof(LoRaSensorPacket)) {
-        LOG_WARN("LORA", "REJECTED sensor pkt: size %d != %d",
-                 size, (int)sizeof(LoRaSensorPacket));
+        LOG_WARN("LORA", "REJECTED sensor pkt: size %d != %d", size, (int)sizeof(LoRaSensorPacket));
         return;
     }
 
@@ -135,8 +139,7 @@ static void handleSensorPacket(const uint8_t *buf, int size)
     uint16_t received;
     memcpy(&received, &pkt.crc16, sizeof(uint16_t));
     if (computed != received) {
-        LOG_WARN("LORA", "REJECTED: CRC fail computed=0x%04X received=0x%04X",
-                 computed, received);
+        LOG_WARN("LORA", "REJECTED: CRC fail computed=0x%04X received=0x%04X", computed, received);
         return;
     }
 
@@ -172,11 +175,9 @@ static void processSensorRecord(const MasterSensorRecord &payloadIn)
         rec.health_flag |= HEALTH_NODEA_GPS_FAULT;
     }
 
-    LOG_INFO("LORA", "Node A pkt valid | id=%s | VWC=%.1f%% | AirT=%s | Rain=%s | flags=0x%02X",
-             rec.record_id, rec.vwc_percent,
-             isnan(envTemp)     ? "OFFLINE" : String(envTemp, 1).c_str(),
-             isnan(envRainfall) ? "OFFLINE" : String(envRainfall, 2).c_str(),
-             rec.health_flag);
+    LOG_INFO("LORA", "Node A pkt valid | id=%s | VWC=%.1f%% | AirT=%s | Rain=%s | flags=0x%02X", rec.record_id,
+             rec.vwc_percent, isnan(envTemp) ? "OFFLINE" : String(envTemp, 1).c_str(),
+             isnan(envRainfall) ? "OFFLINE" : String(envRainfall, 2).c_str(), rec.health_flag);
 
     // ── FMEA P1: drop newest if sensorQueue is full ──────────────────────────
     if (sensorQueue != nullptr) {
@@ -195,8 +196,7 @@ static void processSensorRecord(const MasterSensorRecord &payloadIn)
 static void handleFeedbackPacket(const uint8_t *buf, int size)
 {
     if (size != (int)sizeof(LoRaFeedbackPacket)) {
-        LOG_WARN("LORA", "REJECTED feedback pkt: size %d != %d",
-                 size, (int)sizeof(LoRaFeedbackPacket));
+        LOG_WARN("LORA", "REJECTED feedback pkt: size %d != %d", size, (int)sizeof(LoRaFeedbackPacket));
         return;
     }
 
@@ -219,8 +219,8 @@ static void processFeedback(const NodeCFeedback &payloadIn)
     NodeCFeedback fb;
     memcpy(&fb, &payloadIn, sizeof(fb));
 
-    LOG_INFO("LORA", "Node C feedback | cmd=%s | delivered=%.1f L | runtime=%u s | status=0x%02X",
-             fb.command_id, fb.delivered_volume_l, fb.runtime_sec, fb.status_flag);
+    LOG_INFO("LORA", "Node C feedback | cmd=%s | delivered=%.1f L | runtime=%u s | status=0x%02X", fb.command_id,
+             fb.delivered_volume_l, fb.runtime_sec, fb.status_flag);
 
     // P0 policy: block until feedbackQueue has space — irrigation audit MUST land
     if (feedbackQueue != nullptr) {
@@ -236,45 +236,45 @@ static void processFeedback(const NodeCFeedback &payloadIn)
 static const char *resetReasonName(uint8_t r)
 {
     switch ((esp_reset_reason_t)r) {
-        case ESP_RST_POWERON:   return "POWERON";
-        case ESP_RST_EXT:       return "EXTERNAL";
-        case ESP_RST_SW:        return "SOFTWARE";
-        case ESP_RST_PANIC:     return "PANIC";
-        case ESP_RST_INT_WDT:   return "INT_WDT";
-        case ESP_RST_TASK_WDT:  return "TASK_WDT";
-        case ESP_RST_WDT:       return "WDT";
+        case ESP_RST_POWERON: return "POWERON";
+        case ESP_RST_EXT: return "EXTERNAL";
+        case ESP_RST_SW: return "SOFTWARE";
+        case ESP_RST_PANIC: return "PANIC";
+        case ESP_RST_INT_WDT: return "INT_WDT";
+        case ESP_RST_TASK_WDT: return "TASK_WDT";
+        case ESP_RST_WDT: return "WDT";
         case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
-        case ESP_RST_BROWNOUT:  return "BROWNOUT";
-        default:                return "UNKNOWN";
+        case ESP_RST_BROWNOUT: return "BROWNOUT";
+        default: return "UNKNOWN";
     }
 }
 
 static void trackNodeCReboot(const NodeCHeartbeat &hb)
 {
-    static bool     haveBaseline = false;
-    static uint32_t lastCount    = 0;
+    static bool haveBaseline  = false;
+    static uint32_t lastCount = 0;
 
     if (!haveBaseline) {
         haveBaseline = true;
-        lastCount = hb.reboot_count;
-        LOG_INFO("LORA", "Node C boot #%lu, last reset reason: %s",
-                 (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+        lastCount    = hb.reboot_count;
+        LOG_INFO("LORA", "Node C boot #%lu, last reset reason: %s", (unsigned long)hb.reboot_count,
+                 resetReasonName(hb.reset_reason));
         return;
     }
     if (hb.reboot_count == lastCount) return;
 
-    bool abnormal = (hb.reset_reason != ESP_RST_POWERON && hb.reset_reason != ESP_RST_SW &&
-                     hb.reset_reason != ESP_RST_EXT);
-    LOG_WARN("LORA", "Node C REBOOTED: boot #%lu -> #%lu, reason %s",
-             (unsigned long)lastCount, (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+    bool abnormal =
+        (hb.reset_reason != ESP_RST_POWERON && hb.reset_reason != ESP_RST_SW && hb.reset_reason != ESP_RST_EXT);
+    LOG_WARN("LORA", "Node C REBOOTED: boot #%lu -> #%lu, reason %s", (unsigned long)lastCount,
+             (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
 
     SystemEventLog entry;
     memset(&entry, 0, sizeof(entry));
     entry.severity     = abnormal ? ERR_LEVEL_3_CRITICAL : ERR_LEVEL_2_OPERATIONAL;
     entry.boot_time_ms = (uint32_t)millis();
     strncpy(entry.source, "LORA_TASK", sizeof(entry.source) - 1);
-    snprintf(entry.message, sizeof(entry.message), "Node C reboot #%lu reason=%s",
-             (unsigned long)hb.reboot_count, resetReasonName(hb.reset_reason));
+    snprintf(entry.message, sizeof(entry.message), "Node C reboot #%lu reason=%s", (unsigned long)hb.reboot_count,
+             resetReasonName(hb.reset_reason));
     pushLog(entry);
 
     lastCount = hb.reboot_count;
@@ -306,13 +306,12 @@ static void processHeartbeat(const NodeCHeartbeat &payloadIn)
     NodeCHeartbeat hb;
     memcpy(&hb, &payloadIn, sizeof(hb));
 
-    LOG_INFO("LORA", "Node C heartbeat | bat=%.2f V | status=0x%02X",
-             hb.battery_voltage, hb.status_flag);
+    LOG_INFO("LORA", "Node C heartbeat | bat=%.2f V | status=0x%02X", hb.battery_voltage, hb.status_flag);
     trackNodeCReboot(hb);
     challenge_holder_update(&g_challenge, hb.challenge, (uint32_t)millis());
 
     if (heartbeatQueue != nullptr) {
-        xQueueSend(heartbeatQueue, &hb, 0); // P2: drop if full
+        xQueueSend(heartbeatQueue, &hb, 0);  // P2: drop if full
     }
 
     reportNodeCSeen(hb.battery_voltage, hb.status_flag, (int8_t)LoRa.packetRssi());
@@ -345,7 +344,8 @@ static void reportCommandUndelivered(const NodeCCommand &cmd, bool neverSent)
         entry.severity     = ERR_LEVEL_3_CRITICAL;
         entry.boot_time_ms = (uint32_t)millis();
         strncpy(entry.source, "LORA_TASK", sizeof(entry.source) - 1);
-        strncpy(entry.message, neverSent ? "Emergency stop could NOT be sent" : "Emergency stop NOT acknowledged by Node C",
+        strncpy(entry.message,
+                neverSent ? "Emergency stop could NOT be sent" : "Emergency stop NOT acknowledged by Node C",
                 sizeof(entry.message) - 1);
         pushLog(entry);
         return;
@@ -354,8 +354,8 @@ static void reportCommandUndelivered(const NodeCCommand &cmd, bool neverSent)
     if (neverSent) {
         LOG_ERROR("LORA", "Command %s was never sent - treated as failed", cmd.command_id);
     } else {
-        LOG_ERROR("LORA", "No ACK for %s after %d attempts - command presumed undelivered",
-                  cmd.command_id, MAX_LORA_RETRIES + 1);
+        LOG_ERROR("LORA", "No ACK for %s after %d attempts - command presumed undelivered", cmd.command_id,
+                  MAX_LORA_RETRIES + 1);
     }
 
     NodeCFeedback fb;
@@ -365,7 +365,7 @@ static void reportCommandUndelivered(const NodeCCommand &cmd, bool neverSent)
     fb.runtime_sec     = FEEDBACK_SYNTH_NOACK_RUNTIME;
     fb.battery_voltage = NAN;
     if (feedbackQueue != nullptr) {
-        xQueueSend(feedbackQueue, &fb, portMAX_DELAY);       // P0: never dropped
+        xQueueSend(feedbackQueue, &fb, portMAX_DELAY);  // P0: never dropped
     }
 }
 
@@ -395,21 +395,14 @@ static void processAck(uint16_t ackSeq, uint8_t ackStatus)
 {
     switch (tracker_on_ack(&g_ackTracker, ackSeq, ackStatus)) {
         case TRACKER_ACK_ACCEPTED:
-            LOG_INFO("LORA", "Command ACKed by Node C | seq=%u status=0x%02X",
-                     ackSeq, ackStatus);
+            LOG_INFO("LORA", "Command ACKed by Node C | seq=%u status=0x%02X", ackSeq, ackStatus);
             break;
-        case TRACKER_ACK_REJECTED_BUSY:
-            LOG_WARN("LORA", "Node C REJECTED command: BUSY (seq=%u)", ackSeq);
-            break;
+        case TRACKER_ACK_REJECTED_BUSY: LOG_WARN("LORA", "Node C REJECTED command: BUSY (seq=%u)", ackSeq); break;
         case TRACKER_ACK_REJECTED_STALE:
             LOG_WARN("LORA", "Node C REJECTED command: STALE freshness token (seq=%u)", ackSeq);
             break;
-        case TRACKER_ACK_REJECTED_INVALID:
-            LOG_WARN("LORA", "Node C REJECTED command: INVALID (seq=%u)", ackSeq);
-            break;
-        default:
-            LOG_DEBUG("LORA", "Stray ACK ignored (seq=%u)", ackSeq);
-            break;
+        case TRACKER_ACK_REJECTED_INVALID: LOG_WARN("LORA", "Node C REJECTED command: INVALID (seq=%u)", ackSeq); break;
+        default: LOG_DEBUG("LORA", "Stray ACK ignored (seq=%u)", ackSeq); break;
     }
 }
 
@@ -493,11 +486,10 @@ static void handleSecureFrame(const uint8_t *buf, int size)
                 return;
             }
             break;
-        default:
-            break;
+        default: break;
     }
-    LOG_WARN("LORA", "Authenticated frame with unexpected type=0x%02X len=%u from 0x%02X dropped",
-             m.type, m.length, m.sender);
+    LOG_WARN("LORA", "Authenticated frame with unexpected type=0x%02X len=%u from 0x%02X dropped", m.type, m.length,
+             m.sender);
 }
 #endif
 
@@ -521,9 +513,8 @@ static bool transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry)
     // emergency included, asks for an ACK and is retried until one arrives.
     // A retry keeps the original sequence id so Node C can tell it is a repeat.
     bool isEmergencyStop = (cmd.target_volume_l < 0.0f);
-    txPkt.header.flags       = (uint8_t)(FLAG_ACK_REQUIRED |
-                                         (isEmergencyStop ? FLAG_EMERGENCY : 0) |
-                                         (isRetry ? FLAG_IS_RETRY : 0));
+    txPkt.header.flags =
+        (uint8_t)(FLAG_ACK_REQUIRED | (isEmergencyStop ? FLAG_EMERGENCY : 0) | (isRetry ? FLAG_IS_RETRY : 0));
     txPkt.header.sequence_id = seq;
 
     memcpy(&txPkt.payload, &cmd, sizeof(NodeCCommand));
@@ -542,8 +533,8 @@ static bool transmitCommand(const NodeCCommand &cmd, uint16_t seq, bool isRetry)
     unlockSPI();
 
     if (ok) {
-        LOG_INFO("LORA", "Command %s | id=%s | vol=%.1f L | seq=%u",
-                 isRetry ? "RE-SENT" : "sent", cmd.command_id, cmd.target_volume_l, seq);
+        LOG_INFO("LORA", "Command %s | id=%s | vol=%.1f L | seq=%u", isRetry ? "RE-SENT" : "sent", cmd.command_id,
+                 cmd.target_volume_l, seq);
     } else {
         LOG_ERROR("LORA", "LoRa.endPacket() failed");
     }
@@ -578,20 +569,19 @@ static bool sendNewCommand(NodeCCommand &cmd, uint16_t *ackSeq)
         return false;
     }
     bool isEmergencyStop = (cmd.target_volume_l < 0.0f);
-    uint8_t flags = (uint8_t)(FLAG_ACK_REQUIRED | (isEmergencyStop ? FLAG_EMERGENCY : 0));
-    SrijanResult r = srijan_seal(&g_srijan, PACKET_IRRIGATION_COMMAND, flags, NODE_C_ADDRESS,
-                                 (const uint8_t *)&cmd, sizeof(cmd),
-                                 g_cmdFrame, sizeof(g_cmdFrame), &g_cmdFrameLen);
+    uint8_t flags        = (uint8_t)(FLAG_ACK_REQUIRED | (isEmergencyStop ? FLAG_EMERGENCY : 0));
+    SrijanResult r = srijan_seal(&g_srijan, PACKET_IRRIGATION_COMMAND, flags, NODE_C_ADDRESS, (const uint8_t *)&cmd,
+                                 sizeof(cmd), g_cmdFrame, sizeof(g_cmdFrame), &g_cmdFrameLen);
     if (r != SRIJAN_OK) {
         LOG_ERROR("LORA", "SRIJAN seal failed: %s - command %s NOT sent", srijan_result_name(r), cmd.command_id);
         return false;
     }
     *ackSeq = (uint16_t)(g_srijan.next_seq - 1);
     bool ok = transmitSecureFrame(g_cmdFrame, g_cmdFrameLen);
-    LOG_INFO("LORA", "Secure command sent | id=%s | vol=%.1f L | boot=%lu seq=%lu | %s",
-             cmd.command_id, cmd.target_volume_l, (unsigned long)g_srijan.boot_id,
-             (unsigned long)(g_srijan.next_seq - 1), ok ? "OK" : "TX FAILED (will retry)");
-    return true;                                   // sealed; a failed transmit is retried like a lost ACK
+    LOG_INFO("LORA", "Secure command sent | id=%s | vol=%.1f L | boot=%lu seq=%lu | %s", cmd.command_id,
+             cmd.target_volume_l, (unsigned long)g_srijan.boot_id, (unsigned long)(g_srijan.next_seq - 1),
+             ok ? "OK" : "TX FAILED (will retry)");
+    return true;  // sealed; a failed transmit is retried like a lost ACK
 #else
     *ackSeq = ++s_outboundSeq;
     transmitCommand(cmd, *ackSeq, false);
@@ -651,7 +641,7 @@ void vLoraTask(void *pvParameters)
     {
         static const uint8_t keyAB[16] = SRIJAN_KEY_A_B_BYTES;
         static const uint8_t keyBC[16] = SRIJAN_KEY_B_C_BYTES;
-        g_securityReady = srijan_esp32_begin(&g_srijan, SRIJAN_NODE_B, keyAB, keyBC);
+        g_securityReady                = srijan_esp32_begin(&g_srijan, SRIJAN_NODE_B, keyAB, keyBC);
         if (g_securityReady) {
             LOG_INFO("LORA", "SRIJAN secure link ready (boot #%lu)", (unsigned long)g_srijan.boot_id);
         } else {
@@ -666,7 +656,7 @@ void vLoraTask(void *pvParameters)
     for (;;) {
         healthPing(HTASK_LORA);
         {
-            uint32_t unused = 0;
+            uint32_t unused    = 0;
             g_commandPathReady = challenge_holder_get(&g_challenge, (uint32_t)millis(), CHALLENGE_MAX_AGE_MS, &unused);
         }
 
@@ -687,8 +677,7 @@ void vLoraTask(void *pvParameters)
                 // An emergency stop never waits behind a command that is still unacknowledged.
                 xQueueReceive(commandQueue, &cmd, 0);
                 NodeCCommand superseded = g_ackTracker.cmd;
-                LOG_WARN("LORA", "Emergency stop supersedes unacknowledged command %s",
-                         superseded.command_id);
+                LOG_WARN("LORA", "Emergency stop supersedes unacknowledged command %s", superseded.command_id);
                 reportCommandUndelivered(superseded, false);
                 uint16_t seq = 0;
                 if (sendNewCommand(cmd, &seq)) {
@@ -702,16 +691,12 @@ void vLoraTask(void *pvParameters)
         // -- 1b. No ACK yet? Re-send (same sequence id), then give up and report --
         switch (tracker_tick(&g_ackTracker, millis(), LORA_ACK_TIMEOUT_MS, MAX_LORA_RETRIES)) {
             case TRACKER_RETRY:
-                LOG_WARN("LORA", "No ACK for %s - retry %u/%d",
-                         g_ackTracker.cmd.command_id, (unsigned)(g_ackTracker.attempts - 1),
-                         MAX_LORA_RETRIES);
+                LOG_WARN("LORA", "No ACK for %s - retry %u/%d", g_ackTracker.cmd.command_id,
+                         (unsigned)(g_ackTracker.attempts - 1), MAX_LORA_RETRIES);
                 resendCommand();
                 break;
-            case TRACKER_GIVE_UP:
-                reportCommandUndelivered(g_ackTracker.cmd, false);
-                break;
-            default:
-                break;
+            case TRACKER_GIVE_UP: reportCommandUndelivered(g_ackTracker.cmd, false); break;
+            default: break;
         }
 
         // ── 2. RECEIVE PHASE: Parse any incoming packet ───────────────────────────
@@ -747,22 +732,11 @@ void vLoraTask(void *pvParameters)
                              hdr.protocol_version, LORA_PROTOCOL_VERSION);
                 } else {
                     switch (hdr.packet_type) {
-                        case PACKET_SENSOR_DATA:
-                            handleSensorPacket(rxBuf, bytesRead);
-                            break;
-                        case PACKET_IRRIGATION_COMPLETE:
-                            handleFeedbackPacket(rxBuf, bytesRead);
-                            break;
-                        case PACKET_HEARTBEAT:
-                            handleHeartbeatPacket(rxBuf, bytesRead);
-                            break;
-                        case PACKET_COMMAND_ACK:
-                            handleAckPacket(rxBuf, bytesRead);
-                            break;
-                        default:
-                            LOG_WARN("LORA", "Unknown packet_type=0x%02X, dropped",
-                                     hdr.packet_type);
-                            break;
+                        case PACKET_SENSOR_DATA: handleSensorPacket(rxBuf, bytesRead); break;
+                        case PACKET_IRRIGATION_COMPLETE: handleFeedbackPacket(rxBuf, bytesRead); break;
+                        case PACKET_HEARTBEAT: handleHeartbeatPacket(rxBuf, bytesRead); break;
+                        case PACKET_COMMAND_ACK: handleAckPacket(rxBuf, bytesRead); break;
+                        default: LOG_WARN("LORA", "Unknown packet_type=0x%02X, dropped", hdr.packet_type); break;
                     }
                 }
             } else {

@@ -11,19 +11,20 @@ TEST(success_codes_are_done)
 
 TEST(a_duplicate_409_means_the_row_is_already_stored)
 {
-    CHECK(cloud_classify(409) == CLOUD_DONE);                    // no body: assume duplicate
+    CHECK(cloud_classify(409) == CLOUD_DONE);  // no body: assume duplicate
     CHECK(cloud_classify(409, "") == CLOUD_DONE);
-    CHECK(cloud_classify(409, "{\"code\":\"23505\",\"message\":\"duplicate key value violates unique constraint\"}")
-          == CLOUD_DONE);
+    CHECK(cloud_classify(409, "{\"code\":\"23505\",\"message\":\"duplicate key value violates unique constraint\"}") ==
+          CLOUD_DONE);
     CHECK(cloud_classify(409, "something unexpected") == CLOUD_DONE);
 }
 
 TEST(a_foreign_key_409_is_not_success)
 {
-    CHECK(cloud_classify(409, "{\"code\":\"23503\",\"details\":\"Key (farm_id)=(FARM_001) is not present in table\"}")
-          == CLOUD_RETRY_FK);
+    CHECK(
+        cloud_classify(409, "{\"code\":\"23503\",\"details\":\"Key (farm_id)=(FARM_001) is not present in table\"}") ==
+        CLOUD_RETRY_FK);
     CHECK(cloud_classify(409, "violates foreign key constraint, code 23503") == CLOUD_RETRY_FK);
-    CHECK(cloud_classify(409, "{\"code\":\"23503\"") == CLOUD_RETRY_FK);              // truncated body still recognised
+    CHECK(cloud_classify(409, "{\"code\":\"23503\"") == CLOUD_RETRY_FK);  // truncated body still recognised
 }
 
 TEST(the_body_only_matters_for_409)
@@ -35,8 +36,8 @@ TEST(the_body_only_matters_for_409)
 
 TEST(network_problems_are_retried)
 {
-    CHECK(cloud_classify(-1) == CLOUD_RETRY);        // connection refused
-    CHECK(cloud_classify(-11) == CLOUD_RETRY);       // read timeout
+    CHECK(cloud_classify(-1) == CLOUD_RETRY);   // connection refused
+    CHECK(cloud_classify(-11) == CLOUD_RETRY);  // read timeout
     CHECK(cloud_classify(0) == CLOUD_RETRY);
 }
 
@@ -63,7 +64,7 @@ TEST(auth_errors_keep_the_backlog)
 
 TEST(a_payload_the_server_rejects_for_good_is_dropped)
 {
-    CHECK(cloud_classify(400) == CLOUD_DROP);        // malformed JSON / unknown column
+    CHECK(cloud_classify(400) == CLOUD_DROP);  // malformed JSON / unknown column
     CHECK(cloud_classify(404) == CLOUD_DROP);
     CHECK(cloud_classify(422) == CLOUD_DROP);
 }

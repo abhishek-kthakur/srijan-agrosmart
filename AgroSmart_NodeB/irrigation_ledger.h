@@ -30,11 +30,11 @@
 // (used to reset the daily total) comes from wall-clock time.
 // ═══════════════════════════════════════════════════════════════════════════
 
-#define LEDGER_ID_LEN       24      // same as NodeCCommand.command_id
-#define LEDGER_SEEN_IDS      8      // recently settled ids kept for duplicate suppression
-#define LEDGER_MAGIC        0x4C454447UL   // "LEDG"
-#define LEDGER_VERSION      1
-#define LEDGER_MAX_PLAUSIBLE_L  100000.0f  // larger "delivered" values are treated as corrupt
+#define LEDGER_ID_LEN          24            // same as NodeCCommand.command_id
+#define LEDGER_SEEN_IDS        8             // recently settled ids kept for duplicate suppression
+#define LEDGER_MAGIC           0x4C454447UL  // "LEDG"
+#define LEDGER_VERSION         1
+#define LEDGER_MAX_PLAUSIBLE_L 100000.0f  // larger "delivered" values are treated as corrupt
 
 struct IrrigationLedger {
     uint32_t magic;
@@ -42,21 +42,21 @@ struct IrrigationLedger {
     uint16_t reserved;
 
     // ── Daily accounting ────────────────────────────────────────────────
-    float    daily_total_l;          // litres delivered on `day_number`
-    uint32_t day_number;             // 0 = not set yet
+    float daily_total_l;  // litres delivered on `day_number`
+    uint32_t day_number;  // 0 = not set yet
 
     // ── The one in-flight command ───────────────────────────────────────
-    uint8_t  in_flight;              // 0 / 1
-    char     flight_id[LEDGER_ID_LEN];
-    float    flight_volume_l;        // litres commanded
-    uint32_t flight_deadline_s;      // uptime second after which it is presumed lost
+    uint8_t in_flight;  // 0 / 1
+    char flight_id[LEDGER_ID_LEN];
+    float flight_volume_l;       // litres commanded
+    uint32_t flight_deadline_s;  // uptime second after which it is presumed lost
 
     // ── Failure back-off ────────────────────────────────────────────────
-    uint32_t cooldown_until_s;       // uptime second; 0 = no cool-down
+    uint32_t cooldown_until_s;  // uptime second; 0 = no cool-down
 
     // ── Duplicate-feedback guard (ring of settled ids) ──────────────────
-    char     seen_ids[LEDGER_SEEN_IDS][LEDGER_ID_LEN];
-    uint8_t  seen_next;
+    char seen_ids[LEDGER_SEEN_IDS][LEDGER_ID_LEN];
+    uint8_t seen_next;
 
     // ── Diagnostics counters ────────────────────────────────────────────
     uint32_t n_issued;
@@ -65,26 +65,21 @@ struct IrrigationLedger {
     uint32_t n_duplicate;
     uint32_t n_timeout;
 
-    uint32_t checksum;               // MUST stay last: covers every byte before it
+    uint32_t checksum;  // MUST stay last: covers every byte before it
 };
 
-enum LedgerGate {
-    LEDGER_GATE_OPEN = 0,
-    LEDGER_GATE_IN_FLIGHT,
-    LEDGER_GATE_COOLDOWN,
-    LEDGER_GATE_DAILY_LIMIT
-};
+enum LedgerGate { LEDGER_GATE_OPEN = 0, LEDGER_GATE_IN_FLIGHT, LEDGER_GATE_COOLDOWN, LEDGER_GATE_DAILY_LIMIT };
 
 enum LedgerFeedback {
-    LEDGER_FB_MATCHED = 0,    // feedback for the in-flight command
-    LEDGER_FB_UNMATCHED,      // not the in-flight command (manual dose / late arrival); water still counted
-    LEDGER_FB_DUPLICATE       // already settled; ignored
+    LEDGER_FB_MATCHED = 0,  // feedback for the in-flight command
+    LEDGER_FB_UNMATCHED,    // not the in-flight command (manual dose / late arrival); water still counted
+    LEDGER_FB_DUPLICATE     // already settled; ignored
 };
 
 // ── Lifecycle / persistence ─────────────────────────────────────────────
 void ledger_init(IrrigationLedger *l);
-void ledger_seal(IrrigationLedger *l);                 // stamp checksum before persisting
-bool ledger_valid(const IrrigationLedger *l);          // magic, version, checksum and sanity
+void ledger_seal(IrrigationLedger *l);         // stamp checksum before persisting
+bool ledger_valid(const IrrigationLedger *l);  // magic, version, checksum and sanity
 // After loading a valid blob at boot: restart the in-flight deadline from "now"
 // (uptime restarted) and drop the cool-down (its clock is gone).
 void ledger_after_restore(IrrigationLedger *l, uint32_t now_s, uint32_t timeout_s);
@@ -97,14 +92,12 @@ void ledger_roll_day(IrrigationLedger *l, uint32_t day_number);
 // ── Decision support ────────────────────────────────────────────────────
 // Decide whether a NEW automatic command may be issued. `available_l`, if not
 // null, receives the litres still allowed today.
-LedgerGate ledger_gate(const IrrigationLedger *l, float max_daily_l,
-                       uint32_t now_s, float *available_l);
+LedgerGate ledger_gate(const IrrigationLedger *l, float max_daily_l, uint32_t now_s, float *available_l);
 
 // ── Command / feedback ──────────────────────────────────────────────────
 // Record that a command was sent. Returns false (and changes nothing) if one is
 // already in flight or the arguments are invalid.
-bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l,
-                  uint32_t now_s, uint32_t timeout_s);
+bool ledger_issue(IrrigationLedger *l, const char *id, float volume_l, uint32_t now_s, uint32_t timeout_s);
 
 // Take back a command that was recorded but never left the building (e.g. the
 // radio queue was full). Clears the in-flight slot and undoes the issue count.

@@ -29,6 +29,6 @@ void tickDiagnosticsHeap();
 // heartbeat/health payload can fold these in without re-plumbing NVS
 // access from comms.cpp.
 uint32_t getRebootCount();
-uint8_t  getLastResetReasonCode();   // raw esp_reset_reason_t, cast to uint8_t
+uint8_t getLastResetReasonCode();  // raw esp_reset_reason_t, cast to uint8_t
 
-#endif // DIAGNOSTICS_H
+#endif  // DIAGNOSTICS_H

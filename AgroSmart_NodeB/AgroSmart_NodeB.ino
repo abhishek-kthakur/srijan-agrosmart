@@ -25,54 +25,54 @@
 // ==========================================
 // Global Object Definitions
 // ==========================================
-SemaphoreHandle_t spiMutex   = nullptr;
-SemaphoreHandle_t i2c1Mutex  = nullptr;
-SemaphoreHandle_t i2c0Mutex  = nullptr;
+SemaphoreHandle_t spiMutex    = nullptr;
+SemaphoreHandle_t i2c1Mutex   = nullptr;
+SemaphoreHandle_t i2c0Mutex   = nullptr;
 SemaphoreHandle_t piLinkMutex = nullptr;
 
-SPIClass spiSD(HSPI);   // SD card bus — shared by setup() and vSdTask (see sd_bus.h)
+SPIClass spiSD(HSPI);  // SD card bus — shared by setup() and vSdTask (see sd_bus.h)
 
-QueueHandle_t sensorQueue       = nullptr;
-QueueHandle_t commandQueue      = nullptr;
-QueueHandle_t feedbackQueue     = nullptr;
-QueueHandle_t logQueue          = nullptr;   // system logs → cloud
-QueueHandle_t sdLogQueue        = nullptr;   // system logs → SD  (parallel copy)
-QueueHandle_t heartbeatQueue    = nullptr;
-QueueHandle_t cloudQueue        = nullptr;
-QueueHandle_t sdQueue           = nullptr;   // SD archive — parallel to cloudQueue
+QueueHandle_t sensorQueue        = nullptr;
+QueueHandle_t commandQueue       = nullptr;
+QueueHandle_t feedbackQueue      = nullptr;
+QueueHandle_t logQueue           = nullptr;  // system logs → cloud
+QueueHandle_t sdLogQueue         = nullptr;  // system logs → SD  (parallel copy)
+QueueHandle_t heartbeatQueue     = nullptr;
+QueueHandle_t cloudQueue         = nullptr;
+QueueHandle_t sdQueue            = nullptr;  // SD archive — parallel to cloudQueue
 QueueHandle_t irrigationLogQueue = nullptr;  // Node C ACKs → /IRRIGATION CSV
-QueueHandle_t cloudEventQueue   = nullptr;   // irrigation cycles (ordered vs delivered) → cloud
+QueueHandle_t cloudEventQueue    = nullptr;  // irrigation cycles (ordered vs delivered) → cloud
 
-TaskHandle_t g_taskHandles[HTASK_COUNT] = { nullptr };
+TaskHandle_t g_taskHandles[HTASK_COUNT] = {nullptr};
 
 FarmProfile activeProfile;
 
 // ==========================================
 // Default farm profile (fallback when SD is absent or config file missing)
 // ==========================================
-static void loadDefaultProfile(FarmProfile* p)
+static void loadDefaultProfile(FarmProfile *p)
 {
     memset(p, 0, sizeof(FarmProfile));
-    p->profile_version      = 1;
-    p->farm_id              = 1;
-    p->field_id             = 1;
-    p->field_area_m2        = 1200.0f;
-    p->crop_id              = CROP_VEGETABLE;
-    p->growth_stage         = STAGE_MID_SEASON;
-    p->root_depth_m         = 0.4f;
-    p->field_capacity_vwc   = 32.0f;
-    p->wilting_point_vwc    = 14.0f;
-    p->mad_percent          = 50.0f;
+    p->profile_version       = 1;
+    p->farm_id               = 1;
+    p->field_id              = 1;
+    p->field_area_m2         = 1200.0f;
+    p->crop_id               = CROP_VEGETABLE;
+    p->growth_stage          = STAGE_MID_SEASON;
+    p->root_depth_m          = 0.4f;
+    p->field_capacity_vwc    = 32.0f;
+    p->wilting_point_vwc     = 14.0f;
+    p->mad_percent           = 50.0f;
     p->irrigation_efficiency = 82.0f;
-    p->max_daily_l          = 6000.0f;
-    p->max_dose_l           = 2000.0f;
-    p->rain_lock_mm         = 5.0f;
+    p->max_daily_l           = 6000.0f;
+    p->max_dose_l            = 2000.0f;
+    p->rain_lock_mm          = 5.0f;
 #ifdef DEVELOPMENT_MODE
-    p->stab_delay_min       = 0;    // no stabilization wait in simulation
+    p->stab_delay_min = 0;  // no stabilization wait in simulation
 #else
-    p->stab_delay_min       = 90;   // 90-minute post-irrigation wait (production)
+    p->stab_delay_min = 90;  // 90-minute post-irrigation wait (production)
 #endif
-    p->default_zone_id      = 1;
+    p->default_zone_id = 1;
 }
 
 // ==========================================
@@ -85,13 +85,15 @@ void setup()
     LOG_INFO("SYSTEM", "AgroSmart Node B Booting...");
 
     // ── 1. SPI Mutex ─────────────────────────────────────────────────────────
-    spiMutex  = xSemaphoreCreateMutex();
-    i2c1Mutex = xSemaphoreCreateMutex();
-    i2c0Mutex = xSemaphoreCreateMutex();
+    spiMutex    = xSemaphoreCreateMutex();
+    i2c1Mutex   = xSemaphoreCreateMutex();
+    i2c0Mutex   = xSemaphoreCreateMutex();
     piLinkMutex = xSemaphoreCreateMutex();
     if (spiMutex == nullptr || i2c1Mutex == nullptr || i2c0Mutex == nullptr || piLinkMutex == nullptr) {
         LOG_ERROR("SYSTEM", "CRITICAL: Mutex Init Failed");
-        while (1) { delay(1000); }
+        while (1) {
+            delay(1000);
+        }
     }
 
     // ── 1b. I2C buses — initialized ONCE, centrally, before any task starts.
@@ -99,10 +101,9 @@ void setup()
     // being up regardless of whether vEnvironmentTask itself ever runs (it
     // doesn't in DEVELOPMENT_MODE) — this used to be environment_task's job
     // alone, which left Wire1 uninitialized whenever that task was skipped.
-    Wire.begin(I2C0_SDA_PIN, I2C0_SCL_PIN);      // I2C-0: BMP280 + DS3231 RTC
-    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);      // I2C-1: PCA9685 LEDs + SEN0575 rain gauge
-    LOG_INFO("SETUP", "I2C-0 ready (SDA=21 SCL=22) | I2C-1 ready (SDA=%d SCL=%d)",
-             I2C1_SDA_PIN, I2C1_SCL_PIN);
+    Wire.begin(I2C0_SDA_PIN, I2C0_SCL_PIN);   // I2C-0: BMP280 + DS3231 RTC
+    Wire1.begin(I2C1_SDA_PIN, I2C1_SCL_PIN);  // I2C-1: PCA9685 LEDs + SEN0575 rain gauge
+    LOG_INFO("SETUP", "I2C-0 ready (SDA=21 SCL=22) | I2C-1 ready (SDA=%d SCL=%d)", I2C1_SDA_PIN, I2C1_SCL_PIN);
 
     // ── 2. Farm Profile — load from SD; fall back to built-in defaults ────────
     // SD.begin() runs here (before tasks start) so the profile is ready for
@@ -113,11 +114,12 @@ void setup()
         // SPI/VSPI bus used by the LoRa radio. Mount it through spiSD.
         spiSD.begin(SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
         if (SD.begin(SD_CS_PIN, spiSD)) {
-            LOG_INFO("SETUP", "SD mounted on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d)",
-                     SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
+            LOG_INFO("SETUP", "SD mounted on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d)", SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN,
+                     SD_CS_PIN);
             profileFromSD = loadProfileFromSD(&activeProfile);
         } else {
-            LOG_WARN("SETUP", "SD mount failed on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d) — "
+            LOG_WARN("SETUP",
+                     "SD mount failed on HSPI (SCK=%d MISO=%d MOSI=%d CS=%d) — "
                      "check card and wiring.",
                      SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
         }
@@ -130,40 +132,42 @@ void setup()
     }
 
     // ── 3. Queues ─────────────────────────────────────────────────────────────
-    sensorQueue        = xQueueCreate(10,  sizeof(MasterSensorRecord));
-    commandQueue       = xQueueCreate(10,  sizeof(NodeCCommand));
-    feedbackQueue      = xQueueCreate(10,  sizeof(NodeCFeedback));
-    logQueue           = xQueueCreate(50,  sizeof(SystemEventLog));
-    sdLogQueue         = xQueueCreate(50,  sizeof(SystemEventLog));
-    heartbeatQueue     = xQueueCreate(5,   sizeof(NodeCHeartbeat));
-    cloudQueue         = xQueueCreate(50,  sizeof(CloudPayload));  // 50 × ~200 B = 10 KB; covers ~25 h WiFi outage at 30-min poll
-    sdQueue            = xQueueCreate(10,  sizeof(CloudPayload));
-    irrigationLogQueue = xQueueCreate(10,  sizeof(IrrigationFeedbackLog));
-    cloudEventQueue    = xQueueCreate(10,  sizeof(CloudIrrigationEvent));
+    sensorQueue    = xQueueCreate(10, sizeof(MasterSensorRecord));
+    commandQueue   = xQueueCreate(10, sizeof(NodeCCommand));
+    feedbackQueue  = xQueueCreate(10, sizeof(NodeCFeedback));
+    logQueue       = xQueueCreate(50, sizeof(SystemEventLog));
+    sdLogQueue     = xQueueCreate(50, sizeof(SystemEventLog));
+    heartbeatQueue = xQueueCreate(5, sizeof(NodeCHeartbeat));
+    cloudQueue =
+        xQueueCreate(50, sizeof(CloudPayload));  // 50 × ~200 B = 10 KB; covers ~25 h WiFi outage at 30-min poll
+    sdQueue            = xQueueCreate(10, sizeof(CloudPayload));
+    irrigationLogQueue = xQueueCreate(10, sizeof(IrrigationFeedbackLog));
+    cloudEventQueue    = xQueueCreate(10, sizeof(CloudIrrigationEvent));
 
-    if (!sensorQueue || !commandQueue  || !feedbackQueue ||
-        !logQueue    || !sdLogQueue   || !heartbeatQueue ||
-        !cloudQueue  || !sdQueue      || !irrigationLogQueue) {
+    if (!sensorQueue || !commandQueue || !feedbackQueue || !logQueue || !sdLogQueue || !heartbeatQueue || !cloudQueue ||
+        !sdQueue || !irrigationLogQueue) {
         LOG_ERROR("SETUP", "CRITICAL: Queue Init Failed — insufficient heap");
-        while (1) { delay(1000); }
+        while (1) {
+            delay(1000);
+        }
     }
 
     // ── 3b. Pi Pico HMI link — UART2, opened before any task can dispatch a frame ──
     Serial2.begin(PILINK_BAUD, SERIAL_8N1, PILINK_RX_PIN, PILINK_TX_PIN);
-    LOG_INFO("SETUP", "UART2 Pi Pico link ready — TX=GPIO%d RX=GPIO%d @ %d baud",
-             PILINK_TX_PIN, PILINK_RX_PIN, PILINK_BAUD);
-    dispatchConfigPacket(activeProfile);   // static farm profile — send once now
+    LOG_INFO("SETUP", "UART2 Pi Pico link ready — TX=GPIO%d RX=GPIO%d @ %d baud", PILINK_TX_PIN, PILINK_RX_PIN,
+             PILINK_BAUD);
+    dispatchConfigPacket(activeProfile);  // static farm profile — send once now
 
     // ── 4. Tasks ──────────────────────────────────────────────────────────────
 
     // Core 0 — non-deterministic networking tasks
-    xTaskCreatePinnedToCore(vCloudTask,   "CloudTask",   8192, NULL, 1, &g_taskHandles[HTASK_CLOUD], 0);
-    xTaskCreatePinnedToCore(vHealthTask,  "HealthTask",  6144, NULL, 1, NULL, 0);
+    xTaskCreatePinnedToCore(vCloudTask, "CloudTask", 8192, NULL, 1, &g_taskHandles[HTASK_CLOUD], 0);
+    xTaskCreatePinnedToCore(vHealthTask, "HealthTask", 6144, NULL, 1, NULL, 0);
 
     // Core 1 — deterministic sensor & control tasks
-    xTaskCreatePinnedToCore(vDecisionTask, "DecisionTask", 4096, NULL, 3, &g_taskHandles[HTASK_DEC],   1);
-    xTaskCreatePinnedToCore(vSdTask,       "SdTask",       4096, NULL, 1, &g_taskHandles[HTASK_SD],    1);
-    xTaskCreatePinnedToCore(vLedTask,      "LedTask",      3072, NULL, 1, &g_taskHandles[HTASK_LED],   1);
+    xTaskCreatePinnedToCore(vDecisionTask, "DecisionTask", 4096, NULL, 3, &g_taskHandles[HTASK_DEC], 1);
+    xTaskCreatePinnedToCore(vSdTask, "SdTask", 4096, NULL, 1, &g_taskHandles[HTASK_SD], 1);
+    xTaskCreatePinnedToCore(vLedTask, "LedTask", 3072, NULL, 1, &g_taskHandles[HTASK_LED], 1);
 
     // vUartTask only handles the Pi Pico's Serial2 command bytes (IRRIGATE_NOW/
     // EMERGENCY_STOP/STATUS_REQUEST) — it has no dependency on real Node A
@@ -181,8 +185,8 @@ void setup()
     // ── Production Hardware Tasks ─────────────────────────────────────────────
     // vEnvironmentTask starts first — populates envMutex+envCache before
     // vLoraTask calls injectEnvironmentData().
-    xTaskCreatePinnedToCore(vEnvironmentTask, "EnvTask",  4096, NULL, 2, &g_taskHandles[HTASK_ENV],  1);
-    xTaskCreatePinnedToCore(vLoraTask,        "LoRaTask", LORA_TASK_STACK_BYTES, NULL, 3, &g_taskHandles[HTASK_LORA], 1);
+    xTaskCreatePinnedToCore(vEnvironmentTask, "EnvTask", 4096, NULL, 2, &g_taskHandles[HTASK_ENV], 1);
+    xTaskCreatePinnedToCore(vLoraTask, "LoRaTask", LORA_TASK_STACK_BYTES, NULL, 3, &g_taskHandles[HTASK_LORA], 1);
 #endif
 
     LOG_INFO("SETUP", "System initialized. FreeRTOS scheduler running.");

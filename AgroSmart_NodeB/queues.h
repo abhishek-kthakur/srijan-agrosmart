@@ -56,8 +56,8 @@ extern QueueHandle_t irrigationLogQueue;
 // ==========================================
 static inline void pushLog(const SystemEventLog &entry)
 {
-    if (logQueue   != nullptr) xQueueSend(logQueue,   &entry, 0);
+    if (logQueue != nullptr) xQueueSend(logQueue, &entry, 0);
     if (sdLogQueue != nullptr) xQueueSend(sdLogQueue, &entry, 0);
 }
 
-#endif // QUEUES_H
+#endif  // QUEUES_H

@@ -11,26 +11,40 @@
 #define SERIAL_8N1 0
 
 extern uint32_t g_millis;
-inline uint32_t millis() { return g_millis; }
+inline uint32_t millis()
+{
+    return g_millis;
+}
 
 struct FakeSerial {
-    std::string rx;      // bytes waiting to be read
-    size_t pos = 0;
+    std::string rx;  // bytes waiting to be read
+    size_t pos   = 0;
     bool verbose = false;
 
     void feed(const char *s) { rx += s; }
-    void clear() { rx.clear(); pos = 0; }
+    void clear()
+    {
+        rx.clear();
+        pos = 0;
+    }
 
     void setRxBufferSize(int) {}
     void begin(...) {}
     int available() { return (int)(rx.size() - pos); }
     int read() { return pos < rx.size() ? (unsigned char)rx[pos++] : -1; }
 
-    void printf(const char *fmt, ...) {
+    void printf(const char *fmt, ...)
+    {
         if (!verbose) return;
-        va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap);
+        va_list ap;
+        va_start(ap, fmt);
+        vprintf(fmt, ap);
+        va_end(ap);
     }
-    void println(const char *s) { if (verbose) ::printf("%s\n", s); }
+    void println(const char *s)
+    {
+        if (verbose) ::printf("%s\n", s);
+    }
 };
 
 extern FakeSerial Serial;

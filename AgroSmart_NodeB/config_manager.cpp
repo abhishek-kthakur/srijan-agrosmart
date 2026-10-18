@@ -46,7 +46,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // loadProfileFromSD
 // ─────────────────────────────────────────────────────────────────────────────
-bool loadProfileFromSD(FarmProfile* p)
+bool loadProfileFromSD(FarmProfile *p)
 {
     if (p == nullptr) return false;
 
@@ -78,12 +78,9 @@ bool loadProfileFromSD(FarmProfile* p)
     }
 
     // Validate required keys exist before touching *p
-    const char* required[] = {
-        "field_capacity_vwc", "wilting_point_vwc", "mad_percent",
-        "irrigation_efficiency", "root_depth_m", "field_area_m2",
-        "max_daily_l", "max_dose_l"
-    };
-    for (const char* key : required) {
+    const char *required[] = {"field_capacity_vwc", "wilting_point_vwc", "mad_percent", "irrigation_efficiency",
+                              "root_depth_m",       "field_area_m2",     "max_daily_l", "max_dose_l"};
+    for (const char *key : required) {
         if (!doc.containsKey(key)) {
             LOG_ERROR("CONFIG", "Missing required key: %s", key);
             return false;
@@ -92,33 +89,32 @@ bool loadProfileFromSD(FarmProfile* p)
 
     memset(p, 0, sizeof(FarmProfile));
 
-    p->profile_version      = doc["profile_version"]      | 1;
-    p->farm_id              = doc["farm_id"]               | (uint16_t)1;
-    p->field_id             = doc["field_id"]              | (uint16_t)1;
-    p->field_area_m2        = doc["field_area_m2"]         | 1200.0f;
-    p->crop_id              = doc["crop_id"]               | (uint8_t)CROP_VEGETABLE;
-    p->growth_stage         = doc["growth_stage"]          | (uint8_t)STAGE_MID_SEASON;
-    p->root_depth_m         = doc["root_depth_m"]          | 0.4f;
-    p->field_capacity_vwc   = doc["field_capacity_vwc"]    | 32.0f;
-    p->wilting_point_vwc    = doc["wilting_point_vwc"]     | 14.0f;
-    p->mad_percent          = doc["mad_percent"]           | 50.0f;
-    p->irrigation_efficiency= doc["irrigation_efficiency"] | 82.0f;
-    p->max_daily_l          = doc["max_daily_l"]           | 6000.0f;
-    p->max_dose_l           = doc["max_dose_l"]            | 2000.0f;
-    p->rain_lock_mm         = doc["rain_lock_mm"]          | 5.0f;
-    p->stab_delay_min       = doc["stab_delay_min"]        | (uint16_t)90;
-    p->default_zone_id      = doc["default_zone_id"]       | (uint8_t)1;
+    p->profile_version       = doc["profile_version"] | 1;
+    p->farm_id               = doc["farm_id"] | (uint16_t)1;
+    p->field_id              = doc["field_id"] | (uint16_t)1;
+    p->field_area_m2         = doc["field_area_m2"] | 1200.0f;
+    p->crop_id               = doc["crop_id"] | (uint8_t)CROP_VEGETABLE;
+    p->growth_stage          = doc["growth_stage"] | (uint8_t)STAGE_MID_SEASON;
+    p->root_depth_m          = doc["root_depth_m"] | 0.4f;
+    p->field_capacity_vwc    = doc["field_capacity_vwc"] | 32.0f;
+    p->wilting_point_vwc     = doc["wilting_point_vwc"] | 14.0f;
+    p->mad_percent           = doc["mad_percent"] | 50.0f;
+    p->irrigation_efficiency = doc["irrigation_efficiency"] | 82.0f;
+    p->max_daily_l           = doc["max_daily_l"] | 6000.0f;
+    p->max_dose_l            = doc["max_dose_l"] | 2000.0f;
+    p->rain_lock_mm          = doc["rain_lock_mm"] | 5.0f;
+    p->stab_delay_min        = doc["stab_delay_min"] | (uint16_t)90;
+    p->default_zone_id       = doc["default_zone_id"] | (uint8_t)1;
 
-    LOG_INFO("CONFIG", "farm_profile.json loaded: fc=%.1f%% wp=%.1f%% mad=%.0f%% area=%.0fm2",
-             p->field_capacity_vwc, p->wilting_point_vwc,
-             p->mad_percent, p->field_area_m2);
+    LOG_INFO("CONFIG", "farm_profile.json loaded: fc=%.1f%% wp=%.1f%% mad=%.0f%% area=%.0fm2", p->field_capacity_vwc,
+             p->wilting_point_vwc, p->mad_percent, p->field_area_m2);
     return true;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // saveProfileToSD
 // ─────────────────────────────────────────────────────────────────────────────
-bool saveProfileToSD(const FarmProfile* p)
+bool saveProfileToSD(const FarmProfile *p)
 {
     if (p == nullptr) return false;
 

@@ -18,7 +18,7 @@
  * stack frames are large. Reduce only after watermark profiling with
  * uxTaskGetStackHighWaterMark().
  */
-void vCloudTask(void* pvParameters);
+void vCloudTask(void *pvParameters);
 
 // WiFi connection state — updated by vCloudTask after each connect/disconnect.
 // health_task reads this instead of calling WiFi.status() directly to avoid

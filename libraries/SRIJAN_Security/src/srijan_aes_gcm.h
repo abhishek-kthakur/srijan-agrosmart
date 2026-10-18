@@ -27,16 +27,12 @@
 
 // Encrypt `len` bytes with a 128-bit key and 96-bit nonce; the 16-byte tag covers
 // `aad` and the ciphertext. `in` and `out` may be the same buffer. Returns 0.
-int srijan_soft_gcm_encrypt(const uint8_t key[16], const uint8_t nonce[12],
-                            const uint8_t *aad, size_t aad_len,
-                            const uint8_t *in, size_t len,
-                            uint8_t *out, uint8_t tag[16]);
+int srijan_soft_gcm_encrypt(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
+                            const uint8_t *in, size_t len, uint8_t *out, uint8_t tag[16]);
 
 // Verify the tag, then decrypt. Returns 0 on success; non-zero if the tag does not
 // match, in which case `out` is zeroed (no unauthenticated plaintext is released).
-int srijan_soft_gcm_decrypt(const uint8_t key[16], const uint8_t nonce[12],
-                            const uint8_t *aad, size_t aad_len,
-                            const uint8_t *in, size_t len,
-                            const uint8_t tag[16], uint8_t *out);
+int srijan_soft_gcm_decrypt(const uint8_t key[16], const uint8_t nonce[12], const uint8_t *aad, size_t aad_len,
+                            const uint8_t *in, size_t len, const uint8_t tag[16], uint8_t *out);
 
-#endif // SRIJAN_WITH_SOFT_AES
+#endif  // SRIJAN_WITH_SOFT_AES

@@ -12,11 +12,11 @@ extern FarmProfile activeProfile;
 // Returns false if the file is missing, malformed, or the SD is offline —
 // caller should fall back to hardcoded defaults.
 // Caller MUST hold spiMutex before calling (SD is on the shared SPI bus).
-bool loadProfileFromSD(FarmProfile* p);
+bool loadProfileFromSD(FarmProfile *p);
 
 // Write the current activeProfile back to /CONFIG/farm_profile.json.
 // Useful after an OTA config update or a crop/stage change.
 // Caller MUST hold spiMutex.
-bool saveProfileToSD(const FarmProfile* p);
+bool saveProfileToSD(const FarmProfile *p);
 
-#endif // CONFIG_MANAGER_H
+#endif  // CONFIG_MANAGER_H
