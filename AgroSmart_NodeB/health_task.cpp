@@ -19,6 +19,7 @@
 
 #include "health_task.h"
 #include "cloud_task.h"
+#include "tasks.h"
 #include "config.h"
 #include "queues.h"
 #include "sync.h"
@@ -499,8 +500,14 @@ void vHealthTask(void *pvParameters)
         g_health.wifi_ok   = g_wifiConnected;
         g_health.wifi_rssi = g_health.wifi_ok ? (int8_t)WiFi.RSSI() : 0;
 
-        // LoRa — inferred from LORA task liveness (no direct SPI probe here)
+        // LoRa — the task must be alive AND the transceiver must have answered. The task keeps running
+        // (and pinging) while it retries a radio that is missing, so liveness alone would hide that fault.
+        // Bench mode has no LoRa task and no radio: keep the plain liveness reading there.
+#ifdef DEVELOPMENT_MODE
         g_health.vspi_lora_ok = (g_health.task_alive_mask & (1 << HTASK_LORA)) != 0;
+#else
+        g_health.vspi_lora_ok = ((g_health.task_alive_mask & (1 << HTASK_LORA)) != 0) && loraRadioOnline();
+#endif
 
         // ── 4. Node Liveness ──────────────────────────────────
         g_health.node_a_alive =

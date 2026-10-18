@@ -185,11 +185,16 @@ void vLedTask(void *pvParameters)
     // Wire1 is begun once, centrally, in setup() - not here.
 
     bool pcaReady = false;
-    while (!pcaReady) {
+    for (uint32_t attempt = 1; !pcaReady; attempt++) {
         pcaReady = pcaInit();
         if (!pcaReady) {
-            LOG_WARN("LED", "PCA9685 not found - retrying in 5 s");
-            logLedFault("PCA9685 init failed - I2C-1 fault");
+            // First failure and then about once a minute: enough to notice, not enough to bury other messages
+            // or fill the log queues.
+            if (attempt == 1 || attempt % LED_INIT_LOG_EVERY == 0) {
+                LOG_WARN("LED", "PCA9685 not found (attempt %lu) - retrying every 5 s. Check I2C-1 wiring.",
+                         (unsigned long)attempt);
+                logLedFault("PCA9685 init failed - I2C-1 fault");
+            }
             healthPing(HTASK_LED);
             vTaskDelay(pdMS_TO_TICKS(5000));
         }

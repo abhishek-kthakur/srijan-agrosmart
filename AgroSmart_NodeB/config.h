@@ -41,6 +41,16 @@
 #endif
 
 #define LORA_ACK_TIMEOUT_MS 5000
+
+// Pi Pico link: unexpected bytes are summarised at this interval instead of being logged one by one.
+#define PILINK_NOISE_REPORT_MS 10000
+
+// Status-LED driver start-up retry: log the first miss, then every 12th (about a minute at 5 s per try).
+#define LED_INIT_LOG_EVERY 12
+
+// Radio start-up retry. The delay must stay well below the LORA watchdog silence limit (15 s).
+#define LORA_INIT_RETRY_MS  10000
+#define LORA_INIT_LOG_EVERY 6  // after the first message, repeat it every 6th attempt (about a minute)
 #define MAX_LORA_RETRIES    3
 // A command is stamped with the freshness token from Node C's latest heartbeat (srijan_challenge.h).
 // Node C accepts the current and the previous token, so a token stays valid for at least two

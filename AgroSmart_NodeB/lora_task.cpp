@@ -74,10 +74,16 @@ static uint16_t s_outboundSeq = 0;  // legacy (CRC16) frame sequence
 // stamped with it, so a recorded command stops working after about two heartbeat periods.
 static ChallengeHolder g_challenge;
 static volatile bool g_commandPathReady = false;  // mirrored for decision_task (single-byte, race-free)
+static volatile bool g_radioOnline      = false;  // set once LoRa.begin() has succeeded
 
 bool loraCommandPathReady()
 {
     return g_commandPathReady;
+}
+
+bool loraRadioOnline()
+{
+    return g_radioOnline;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -613,28 +619,39 @@ void vLoraTask(void *pvParameters)
 
     LoRa.setPins(LORA_CS_PIN, LORA_RST_PIN, LORA_IRQ_PIN);
 
-    if (!lockSPI(2000)) {
-        LOG_ERROR("LORA", "CRITICAL: SPI mutex unavailable at init. Task halted.");
-        vTaskDelete(NULL);
-        return;
+    // A radio that does not answer (loose wire, no power, not fitted) is retried for as long as it takes.
+    // Ending the task instead would leave a dead entry in the health table: the watchdog would read it as
+    // "stale" and reboot the whole gateway every two minutes, which can not fix a missing module.
+    // The ping keeps the watchdog informed that the task is alive and simply waiting for its hardware.
+    bool radioReady = false;
+    for (uint32_t attempt = 1; !radioReady; attempt++) {
+        healthPing(HTASK_LORA);
+        if (!lockSPI(2000)) {
+            LOG_ERROR("LORA", "SPI bus busy at radio start-up (attempt %lu), retrying", (unsigned long)attempt);
+        } else if (!LoRa.begin((long)LORA_FREQUENCY_HZ)) {
+            unlockSPI();
+            if (attempt == 1 || attempt % LORA_INIT_LOG_EVERY == 0) {
+                LOG_ERROR("LORA",
+                          "LoRa.begin() failed (attempt %lu). Check the SPI wiring and the module's 3.3 V supply. "
+                          "Retrying every %d s.",
+                          (unsigned long)attempt, LORA_INIT_RETRY_MS / 1000);
+            }
+        } else {
+            LoRa.setSpreadingFactor(LORA_SPREADING_FACTOR);
+            LoRa.setSignalBandwidth((long)LORA_SIGNAL_BANDWIDTH);
+            LoRa.setCodingRate4(LORA_CODING_RATE);
+            LoRa.setSyncWord(LORA_SYNC_WORD);
+            LoRa.setPreambleLength(LORA_PREAMBLE_LENGTH);
+            LoRa.setTxPower(LORA_TX_POWER_DBM);
+            unlockSPI();
+            radioReady = true;
+        }
+        if (!radioReady) {
+            vTaskDelay(pdMS_TO_TICKS(LORA_INIT_RETRY_MS));
+        }
     }
 
-    if (!LoRa.begin((long)LORA_FREQUENCY_HZ)) {
-        unlockSPI();
-        LOG_ERROR("LORA", "CRITICAL: LoRa.begin() failed. Check SPI wiring.");
-        vTaskDelete(NULL);
-        return;
-    }
-
-    LoRa.setSpreadingFactor(LORA_SPREADING_FACTOR);
-    LoRa.setSignalBandwidth((long)LORA_SIGNAL_BANDWIDTH);
-    LoRa.setCodingRate4(LORA_CODING_RATE);
-    LoRa.setSyncWord(LORA_SYNC_WORD);
-    LoRa.setPreambleLength(LORA_PREAMBLE_LENGTH);
-    LoRa.setTxPower(LORA_TX_POWER_DBM);
-
-    unlockSPI();
-
+    g_radioOnline = true;
     LOG_INFO("LORA", "Hardware online. Transceiver active.");
 
 #if SRIJAN_ENABLED

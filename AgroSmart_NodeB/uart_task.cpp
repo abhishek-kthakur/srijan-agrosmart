@@ -30,6 +30,27 @@
 extern FarmProfile activeProfile;
 
 // ─────────────────────────────────────────────────────────────
+// Stray bytes on the Pico link (noise on a floating RX line, a Pico that is still booting, a wrong baud
+// rate) are counted and summarised, not logged one by one: a single idle wire can produce hundreds a minute.
+// ─────────────────────────────────────────────────────────────
+static uint32_t g_unexpectedBytes   = 0;
+static uint32_t g_unexpectedSinceMs = 0;
+
+static void noteUnexpectedByte(uint8_t value)
+{
+    const uint32_t now = (uint32_t)millis();
+    if (g_unexpectedBytes == 0) {
+        g_unexpectedSinceMs = now;
+    }
+    g_unexpectedBytes++;
+    if (now - g_unexpectedSinceMs >= PILINK_NOISE_REPORT_MS) {
+        LOG_WARN("UART", "Pi Pico link: %lu unexpected bytes ignored in %lu s (last 0x%02X). Pico not connected?",
+                 (unsigned long)g_unexpectedBytes, (unsigned long)((now - g_unexpectedSinceMs) / 1000), value);
+        g_unexpectedBytes = 0;
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
 // Pi Pico → Node B command handler
 // Called for every byte received on Serial2.
 // ─────────────────────────────────────────────────────────────
@@ -88,7 +109,7 @@ static void handlePiLinkCommand(uint8_t cmd)
             LOG_INFO("UART", "Pi Pico: STATUS REQUEST — config packet sent");
             break;
 
-        default: LOG_WARN("UART", "Pi Pico: unknown command 0x%02X — ignored", cmd); break;
+        default: noteUnexpectedByte(cmd); break;
     }
 }
 

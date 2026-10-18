@@ -24,16 +24,24 @@ Flash as is. Within a few seconds you should see, in this order:
    * five I2C lines, all `NOT FOUND` (BMP280 0x76, DS3231 0x68, EEPROM 0x57, PCA9685 0x40, SEN0575 0x1D)
    * `Tasks: 8 started, 0 failed` (Cloud, Health, Decision, SD, LED, UART, Environment, LoRa; bench mode
      starts 7 because the simulator replaces Environment and LoRa)
-4. Per-task warnings for the missing parts: `LORA ... LoRa.begin() failed. Check SPI wiring.` (the LoRa
-   task then stops, which is intended), `ENV ... BMP280 not found`, `DS3231 not found`,
-   `SEN0575 not found`, and `CLOUD ... WiFi failed at boot - will retry in loop.`
+4. Warnings from the tasks whose parts are missing (this is the real output of a bare board):
+   * `SD ... Card not detected. Retrying every 5 s...`
+   * `ENV ... DS3231 not found`, `BMP280 not found at 0x76`, `SEN0575 not found`, then
+     `Sensor Boot Summary: RTC:OFFLINE BMP280:OFFLINE Rain:OFFLINE`
+   * `LORA ... LoRa.begin() failed (attempt 1). Check the SPI wiring ... Retrying every 10 s.` The task
+     keeps retrying (one repeat about a minute) so that a late-connected or loose radio recovers by itself.
+   * `LED ... PCA9685 not found (attempt 1) - retrying every 5 s`, repeated about once a minute.
+   * `CLOUD ... Starting WiFi...`, then `WiFi failed at boot`, then `WiFi dropped. Reconnecting...` and
+     `WiFi still down.` alternating every few seconds while there is no network.
+   * `UART ... Pi Pico link: N unexpected bytes ignored ...` is possible if the Pico RX pin picks up noise;
+     it is summarised every 10 s. It disappears when the Pico is connected.
+5. About 60 s after boot, one `Stack Watermarks (60 s audit)` block listing the free stack of each task.
 
-**Pass:** the board keeps running, prints the warnings above, and `HEALTH` lines keep appearing.
-**Fail:** the board resets (the boot banner appears again by itself), a `Guru Meditation` / `abort()`
-message, `Tasks: ... N failed` with N above 0, or `CRITICAL: ... Init Failed`.
-
-A `REBOOT_WATCHDOG` or `REBOOT_HEAP` entry means the health monitor restarted the board; copy the lines
-above it.
+**Pass:** the board keeps running past 3 minutes without resetting, `HEALTH` keeps working, and no
+`Task ... stale` or `REBOOT_WATCHDOG` message appears.
+**Fail:** the board resets by itself (the boot banner appears again), a `Guru Meditation` / `abort()`
+message, `Tasks: ... N failed` with N above 0, `CRITICAL: ... Init Failed`, or a stack audit line showing
+`0 bytes free` for a task that is running.
 
 ## Test 2 - simulation (bench) mode, whole pipeline on one ESP32
 

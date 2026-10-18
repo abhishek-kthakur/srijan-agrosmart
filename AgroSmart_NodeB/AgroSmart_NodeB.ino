@@ -4,6 +4,7 @@
 #include <Wire.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <driver/gpio.h>
 #include "config.h"
 #include "pins.h"
 #include "queues.h"
@@ -230,6 +231,9 @@ void setup()
 
     // ── 3b. Pi Pico HMI link — UART2, opened before any task can dispatch a frame ──
     Serial2.begin(PILINK_BAUD, SERIAL_8N1, PILINK_RX_PIN, PILINK_TX_PIN);
+    // Idle-high receive line: with no Pico attached (or while it boots) a floating input would pick up
+    // noise that the UART reads as bytes. Only the pull is set, so the UART routing stays untouched.
+    gpio_set_pull_mode((gpio_num_t)PILINK_RX_PIN, GPIO_PULLUP_ONLY);
     LOG_INFO("SETUP", "UART2 Pi Pico link ready — TX=GPIO%d RX=GPIO%d @ %d baud", PILINK_TX_PIN, PILINK_RX_PIN,
              PILINK_BAUD);
     dispatchConfigPacket(activeProfile);  // static farm profile — send once now

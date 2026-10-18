@@ -17,4 +17,7 @@ void vLedTask(void *pvParameters);
 // True while Node B holds a fresh enough Node C heartbeat token to send an irrigation command.
 bool loraCommandPathReady();
 
+// True once the LoRa transceiver has answered and been configured (false while it is still being retried).
+bool loraRadioOnline();
+
 #endif
