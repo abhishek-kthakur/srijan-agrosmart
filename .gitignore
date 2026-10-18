@@ -17,10 +17,11 @@
 
 # Project-owned library inside the sketchbook. A folder can only be re-included
 # if its parent is not ignored, so re-open libraries/, ignore everything in it
-# (third-party libraries stay untracked) and allow only SRIJAN_Security.
+# (third-party libraries stay untracked) and allow only the project-owned ones.
 !/libraries/
 /libraries/*
 !/libraries/SRIJAN_Security/
+!/libraries/AgroSmart_Common/
 
 # Never commit credentials, local tool state or build output
 **/secrets.h

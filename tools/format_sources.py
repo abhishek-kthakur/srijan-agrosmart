@@ -18,7 +18,7 @@ import sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 EXT = (".ino", ".cpp", ".h", ".inc")
 OWN = ("AgroSmart_NodeA/", "AgroSmart_NodeB/", "AgroSmart_NodeC/", "AgroSmart_BringUp_NodeB/",
-       "tests/", "libraries/SRIJAN_Security/")
+       "tests/", "libraries/SRIJAN_Security/", "libraries/AgroSmart_Common/")
 SKIP = ("tests/build/", "tests/srijan/gcm_vectors.inc")   # generated data
 
 

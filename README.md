@@ -19,19 +19,22 @@ rule everywhere is **fail closed**: when something is wrong or unknown, the pump
 | `AgroSmart_PicoHMI/` | MicroPython for the Pi Pico touch display (separate processor) |
 | `AgroSmart_NodeC/` | Actuator: pump and valve sequencing, fault detection, battery monitor |
 | `AgroSmart_BringUp_NodeB/` | Stand-alone sketch that checks every Node B connection on first power-on |
+| `libraries/AgroSmart_Common/` | Shared LoRa wire contract (enums, packed structs, frame layout), identical on every node |
 | `libraries/SRIJAN_Security/` | AES-128-GCM link security (see its `docs/DESIGN.md`) and command freshness |
 | `tests/` | Host (PC) unit tests: no hardware, no ESP32 toolchain needed |
 | `tools/` | Build, lint, key-generation and header-sync scripts |
 | `docs/` | `HARDWARE_WIRING.md` is current; the other notes are the early design history. `docs/cloud/` holds the Supabase schema |
 
-`enums.h`, `structs.h` and `lora_protocol.h` exist as three identical copies (one per node, since each
-Arduino sketch is self-contained). `tools/check_shared_headers.py` fails if they drift.
+`enums.h`, `structs.h` and `lora_protocol.h` (the radio wire contract) live once, in
+`libraries/AgroSmart_Common/`, and all three nodes build against that copy. Keys are different: each node
+keeps its own untracked `srijan_keys.h` holding only the links it takes part in.
+`tools/check_shared_headers.py` fails if a node folder grows a shadowing copy.
 
 ## Everyday commands
 
 ```
 python -I tests/run_tests.py              # all host tests (about a minute)
-python -I tools/check_shared_headers.py   # the three protocol headers must match
+python -I tools/check_shared_headers.py   # no node may shadow the shared protocol headers
 python -I tools/lint_sources.py           # whitespace / line-ending hygiene (--fix repairs it)
 python -I tools/build_all.py              # compile every firmware variant, print a size table
 python -I tools/gen_srijan_keys.py        # create the per-node link keys (git-ignored)

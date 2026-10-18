@@ -24,7 +24,7 @@ CODE_EXT = {".ino", ".cpp", ".h", ".py", ".inc"}
 LONG_LINE = 160
 CONFLICT = re.compile(r"^(<<<<<<< |=======$|>>>>>>> )")
 SKIP_PREFIXES = ("libraries/",)          # third-party libraries are not ours to reformat
-KEEP = ("libraries/SRIJAN_Security/",)    # ... except our own
+KEEP = ("libraries/SRIJAN_Security/", "libraries/AgroSmart_Common/")    # ... except our own
 
 
 def tracked_files():

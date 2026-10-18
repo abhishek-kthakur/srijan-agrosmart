@@ -15,6 +15,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 BUILD = os.path.join(ROOT, "tests", "build")
 
 STUBS = "tests/stubs"
+COMMON = "libraries/AgroSmart_Common/src"      # shared wire contract, on every test's include path
 
 # (name, [sources], [include dirs])  - paths relative to the repository root
 CPP_TESTS = [
@@ -57,6 +58,7 @@ CPP_TESTS = [
 PY_TESTS = [
     "AgroSmart_PicoHMI/tests/test_confirm.py",
     "tests/test_pin_map.py",
+    "tests/test_uart_contract.py",
 ]
 
 CXX = os.environ.get("CXX", "g++")
@@ -66,7 +68,7 @@ def run_cpp(name, sources, includes, flags=()):
     os.makedirs(BUILD, exist_ok=True)
     exe = os.path.join(BUILD, name.replace("/", "_") + (".exe" if os.name == "nt" else ""))
     cmd = [CXX, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-O1", "-g"] + list(flags)
-    for inc in includes:
+    for inc in list(includes) + [COMMON]:
         cmd += ["-I", os.path.join(ROOT, inc)]
     cmd += [os.path.join(ROOT, s) for s in sources] + ["-o", exe]
     comp = subprocess.run(cmd, capture_output=True, text=True)

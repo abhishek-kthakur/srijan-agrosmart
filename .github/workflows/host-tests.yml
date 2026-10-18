@@ -12,7 +12,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Shared protocol headers are identical on all nodes
+      - name: Shared protocol headers have a single copy
         run: python tools/check_shared_headers.py
       - name: Host unit tests (g++ -Wall -Wextra -Werror, no hardware needed)
         run: python -I tests/run_tests.py
