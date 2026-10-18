@@ -1,7 +1,7 @@
 # Node B - hardware wiring (ESP32-WROOM-32)
 
 Single source of truth for how Node B is wired. `pins.h` is the code side of this
-page; `tests/test_bringup_pins.py` fails if the two disagree. Older notes in this
+page; `tests/test_pin_map.py` fails if the two disagree. Older notes in this
 folder may show earlier pin choices (SD CS on 15, rain gauge on a UART, ...): this page wins.
 
 ## 1. Final pin map

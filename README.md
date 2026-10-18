@@ -35,6 +35,7 @@ keeps its own untracked `srijan_keys.h` holding only the links it takes part in.
 ```
 python -I tests/run_tests.py              # all host tests (about a minute)
 python -I tools/check_shared_headers.py   # no node may shadow the shared protocol headers
+python -I tools/check_includes.py         # include graph: resolved, layered, no cycles, file map complete
 python -I tools/lint_sources.py           # whitespace / line-ending hygiene (--fix repairs it)
 python -I tools/build_all.py              # compile every firmware variant, print a size table
 python -I tools/gen_srijan_keys.py        # create the per-node link keys (git-ignored)
