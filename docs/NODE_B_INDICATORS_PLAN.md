@@ -1,6 +1,6 @@
 # Node B - industrial panel indicators: plan (revision 3)
 
-Status: **decided** to replace the three RGB LEDs with panel-mount indicator lamps (candidate: the 30 mm AD16-30DS, section 3.2a; or small 8, 10 or 12 mm types) with a
+Status: **decided** to replace the three RGB LEDs with panel-mount indicator lamps (two candidates compared in section 3.2c: a 6 mm metal lamp and a 30 mm AD16-30DS) with a
 fixed functional colour code, powered from Node B's 12.8 V LiFePO4 battery (`NODE_B_POWER.md`).
 Revision 3 follows a design review. Items marked **DEFAULT** are proposals the team can still change; items
 marked **TO CONFIRM** need a decision or a datasheet value before the design is frozen.
@@ -121,8 +121,8 @@ lamp that is about a fifth of the voltage and visibly dims it, so with 5 V lamps
 
 | Option | Verdict |
 |---|---|
-| **DEFAULT for the 6 V candidate lamp: a dedicated 6.0 V lamp rail** | a small adjustable buck converter from the battery (input rating above 14.6 V, output at least 0.5 A), adjusted and checked with a meter to 6.0 V **before any lamp is connected**, with the 0.5 A fuse; nine lamps at about 20 mA are 0.18 A; battery draw about 1.9 times lower than 12 V lamps for the same lamp current |
-| 5 V lamps on the regulated 5 V rail | if 5 V lamps are chosen instead: the rail already exists; no extra converter |
+| **For lamp A (6 V, 30 mm): a dedicated 6.0 V lamp rail** | a small adjustable buck converter from the battery (input rating above 14.6 V, output at least 0.5 A), adjusted and checked with a meter to 6.0 V **before any lamp is connected**, with the 0.5 A fuse; nine lamps at about 20 mA are 0.18 A; battery draw about 1.9 times lower than 12 V lamps for the same lamp current |
+| **For lamp B (3-9 V, 6 mm): the regulated 5 V rail** | 3-9 V covers 5 V, so no extra converter is needed; a 6.0 V rail would also be inside its range, so one 6.0 V lamp rail can serve both lamps if the panel mixes sizes |
 | Regulated 12 V branch | needs a buck-boost converter that covers the full 10-14.6 V battery range, then 12 V lamps; adds a converter, losses and a part to qualify |
 | Raw battery rail | only with lamps whose **manufacturer-documented operating range covers the whole usable battery range (10-14.6 V)**. A "12-24 V" label is not enough (the design review cites the 12 V APEM Q8 as rated 10.8-13.2 V; not verified here) |
 
@@ -134,7 +134,7 @@ it is bright enough in every colour.
 
 Protection: the lamp branch has its own 0.5 A fuse.
 
-### 3.2a Candidate lamp: Robu "AD16-30DS" 6 V (product page SKU 1364503 is the blue one)
+### 3.2a Candidate lamp A: Robu "AD16-30DS" 6 V (product page SKU 1364503 is the blue one)
 
 | Property (from the product page) | Value |
 |---|---|
@@ -174,10 +174,57 @@ Assessment against this plan:
   HEARTBEAT blinks from software: it visibly stops. A hardware supervisor that drives OE# high on a hang is
   possible later and is not part of this change.
 
+### 3.2b Candidate lamp B: Robu "Red 3-9V 6mm LED Metal Indicator Light with 15CM Cable" (SKU 1364600 is the red one)
+
+| Property (from the product page) | Value |
+|---|---|
+| Voltage rating | 3 to 9 V (DC; red and black leads, so polarity matters) |
+| Rated current | 10 mA |
+| Size / mounting hole | 6 mm / 6 mm |
+| Body / protection | stainless steel 304, IP65, 2 g |
+| Leads | 15 cm cable already attached |
+| Colours | the page shows green, amber, white, red and blue versions |
+| Brand / MPN | "Generic" / "N/A" |
+| Price | 99 rupees each incl. GST (when viewed) |
+
+Assessment:
+
+1. **Voltage:** 3-9 V covers the regulated 5 V rail, so no second converter is needed, and it also covers a 6.0 V rail.
+   Unlike lamp A there is a stated range, not a single rating.
+2. **Power:** 10 mA per lamp. Nine lamps lit are 0.09 A at 5 V: exactly the lamp allowance already inside the 5 V rail
+   budget of `HARDWARE_WIRING.md`.
+3. **Brightness is the risk, not current.** The page does not say at what voltage 10 mA applies. With a built-in
+   resistor sized for the top of a 3-9 V range, the current at 5 V may be well below 10 mA, and blue or white
+   versions (higher LED voltage) will be dimmer than red. A 6 mm lamp is also small. Test every colour at 4.75,
+   5.0 and 5.25 V, indoors and in daylight, before ordering the full set.
+4. **Mechanical:** a 6 mm hole and the short body make a compact panel (nine lamps fit in about 90 x 90 mm at a
+   30 mm pitch, leaving room for a legend under each). The 15 cm leads are short: splice to the driver board on a terminal strip or extend with
+   ferrules; keep the polarity (red to the supply, black to the MOSFET drain).
+5. **No manufacturer part number or datasheet:** same limitation as lamp A; qualification before the full order.
+6. **Colour code fit:** white, green, amber and red are shown; each colour is a separate product page, so confirm
+   each is in stock and has the same 3-9 V rating.
+
+### 3.2c Choosing between the two
+
+| Property | Lamp A: AD16-30DS | Lamp B: 6 mm metal |
+|---|---|---|
+| Supply | 6 V, no tolerance stated: needs a 6.0 V rail (second buck) | 3-9 V: the 5 V rail directly |
+| Current | "20" (unit unstated) | 10 mA |
+| Panel space for nine lamps | about 150 x 150 mm, 54 mm deep | about 90 x 90 mm, shallow |
+| Visual weight ("importance") | high, readable from a distance | low; needs good labels, check daylight visibility |
+| Extra hardware | adjustable 6 V buck | none |
+| Battery draw (all nine lit) | about 1.2 W | about 0.5 W |
+
+Recommendation: **lamp B on the 5 V rail for the whole panel** unless the team specifically wants large lamps for
+visual weight. If both are wanted, a mixed panel is possible with one 6.0 V lamp rail (both lamps work on it): put
+lamp A (30 mm) on the two red alarms, FAULT and SECURITY, and lamp B on the rest. Do not mix sizes without a reason:
+the colour code already carries the importance.
+
 ### 3.4 Mechanical and wiring
 
-* Use **one size for all lamps**. For the 30 mm candidate the cut-out is 28 mm and the body needs 54 mm of depth
-  behind the panel; for 8-12 mm types the cut-out equals the lamp's mounting diameter per its datasheet. Check the
+* Use **one size for all lamps** unless the team chooses the mixed panel of section 3.2c. Lamp A: cut-out 28 mm,
+  54 mm of depth behind the panel. Lamp B: cut-out 6 mm, shallow body, 15 cm leads. For other types the
+  cut-out equals the lamp's mounting diameter per its datasheet. Check the
   enclosure wall thickness, the nut thread length and the IP rating before drilling.
 * Leave at least one head diameter plus 10 mm between centres (about 46 mm for the 36 mm head of the candidate);
   print each label directly under its lamp, with group headings.
@@ -189,14 +236,14 @@ Assessment against this plan:
 
 | Qty | Item | Specification to record |
 |---|---|---|
-| 1 | white lamp (POWER) | candidate: Robu AD16-30DS 6 V (order each colour's own SKU, qualify first); else exact manufacturer part number, supply range, current |
+| 1 | white lamp (POWER) | candidate B: Robu 3-9 V 6 mm metal lamp with cable, or candidate A: Robu AD16-30DS 6 V (order each colour's own SKU, qualify first); else exact manufacturer part number, supply range, current |
 | 2 | white lamp (LORA TRAFFIC, RAIN LOCK) | same |
 | 3 | green lamp (HEARTBEAT, CLOUD SYNC, IRRIGATION) | same |
 | 1 | amber lamp (BUFFER / SD) | same |
 | 2 | red lamp (FAULT, SECURITY) | same |
 | 1 | momentary push button (LAMP TEST) | |
 | 8 | N-MOSFET, 100 ohm gate resistor, 100 kohm gate pull-down | Rds(on) at 2.5 V gate, Vds rating (section 3.1) |
-| 1 | small adjustable buck converter set to 6.0 V (6 V lamps) | input rating above 14.6 V, output at least 0.5 A |
+| 1 | small adjustable buck converter set to 6.0 V (only for lamp A or a mixed panel) | input rating above 14.6 V, output at least 0.5 A |
 | 1 | 0.5 A fuse and holder for the lamp branch | |
 | 10 | legend plates (9 lamps and the button) and group headings | |
 
@@ -280,8 +327,8 @@ Steps 3 to 5 need no hardware and leave the RGB profile working for Monday.
 ## 7. Open points
 
 * **TO CONFIRM:** the eight lamp functions and their wording (section 2).
-* **TO CONFIRM:** the lamp part and size (section 3.2a): the 30 mm Robu AD16-30DS needs a 150 x 150 mm panel
-  area and 54 mm depth, and a 6.0 V rail; otherwise 8-12 mm lamps.
+* **TO CONFIRM:** the lamp (section 3.2c): lamp B (6 mm, 3-9 V, 5 V rail, recommended) or lamp A (30 mm, 6 V rail,
+  150 x 150 mm panel and 54 mm depth), or a mixed panel.
 * Lamp size, exact part numbers and measured current.
 * `CLOUD_OK_TIMEOUT_MS`, the SECURITY hold time and the queue threshold (defaults in section 2).
 * Whether to build the optional expansion (section 2).

@@ -79,6 +79,11 @@ So **a charged pack lasts from about a day (worst case) to about three days (typ
 continuous field operation Node B needs a charging source (solar controller with a LiFePO4 profile, or mains with
 a LiFePO4 charger), sized from the measured average power.
 
+**With lamp B (3-9 V, 6 mm, 10 mA) on the 5 V rail** (no second converter): all nine lamps lit are 0.09 A, which is
+already inside the 0.7 A peak budget, so the worst case is about 4.1 W (about 34 hours). Typical lamps (about 3.5 lamps'
+worth at 10 mA, 5 V, divided by 85%) are about 0.2 W, so the typical total is about 1.4-2.0 W, about 69-99 hours
+(2.9-4.1 days). These figures use the page's 10 mA rating; the real current at 5 V is measured on the bench.
+
 Why the lamps run from a regulated low-voltage rail: the same lamp current from a 12.8 V rail costs about 1.9 times the
 battery power (12.8 V against 6 V divided by the converter efficiency). Lit lamps are still a visible share of a battery
 budget, which is why low-current lamps matter (small 8-12 mm types usually draw about 10-20 mA; check the
