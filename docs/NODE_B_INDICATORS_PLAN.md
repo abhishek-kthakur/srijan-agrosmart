@@ -1,16 +1,17 @@
-# Node B - industrial panel indicators: plan (revision 3)
+# Node B - industrial panel indicators: plan (revision 4, lamp purchase decided)
 
-Status: **decided** to replace the three RGB LEDs with panel-mount indicator lamps (two candidates compared in section 3.2c: a 6 mm metal lamp and a 30 mm AD16-30DS) with a
-fixed functional colour code, powered from Node B's 12.8 V LiFePO4 battery (`NODE_B_POWER.md`).
-Revision 3 follows a design review. Items marked **DEFAULT** are proposals the team can still change; items
-marked **TO CONFIRM** need a decision or a datasheet value before the design is frozen.
+Status: **decided**. The three RGB LEDs are replaced by **nine 16 mm metal panel indicator lamps (3-9 V, 15 mA)** with a
+fixed functional colour code, on the regulated 5 V rail of Node B's 12.8 V LiFePO4 power system (`NODE_B_POWER.md`).
+The lamps are being purchased; the complete bill of materials is in section 3.5. Items marked **TO CONFIRM** need a
+bench check or a datasheet value before the panel is drilled.
 
-## 0. What changed in revision 3
+## 0. History: what changed in revisions 3 and 4
 
 | Review finding | Resolution |
 |---|---|
 | Lamp functions must match the eight diagnostic channels in the original brief | The baseline is now those eight functions plus a hardwired POWER lamp (section 2). The extra lamps of revision 2 (node links, pump fault, ...) are an optional expansion. **TO CONFIRM:** the eight functions as written in section 2 are taken from the review; they are not present in this repository |
-| A "12-24 V" lamp is not guaranteed to work from 10 V to 14.6 V | The lamps no longer connect to the raw battery. DEFAULT: **a regulated lamp rail matched to the lamp's rating**: 6.0 V from a small buck converter for the candidate 6 V lamp, or the 5 V rail for 5 V lamps (section 3.2) |
+| A "12-24 V" lamp is not guaranteed to work from 10 V to 14.6 V | The lamps no longer connect to the raw battery. Final: **3-9 V lamps on the regulated 5 V rail** (section 3.2) |
+| Lamp size and part (revision 4) | Final: **16 mm, 3-9 V, 15 mA**, chosen for visual clarity; alternatives and why they were dropped are in section 3.2 |
 | ULN2003 has 7 channels, not 8 | Corrected. Driver options re-stated with real channel counts (section 3.1) |
 | Gate threshold voltage is not enough to pick a MOSFET | Specified by guaranteed on-resistance at 2.5 V gate drive (section 3.1) |
 | PCA9685 output mode and reset behaviour undocumented | Documented, with bring-up tests (section 3.3) |
@@ -117,50 +118,34 @@ lamp that is about a fifth of the voltage and visibly dims it, so with 5 V lamps
 * Drain current rating at least 0.5 A. Small SOT-23 or TO-92 parts are fine.
 * Confirm on the datasheet; do not rely on "logic level" in a part description.
 
-### 3.2 Lamp supply
+### 3.2 Lamp decision and supply
 
-| Option | Verdict |
+**Final choice:** nine **16 mm metal LED indicator lamps, 3-9 V, 15 mA, IP65, 16 mm mounting hole** (Robu product
+family SKU 1364598 for the red one; one product page per colour; brand "Generic", no manufacturer part number),
+all on the regulated 5 V rail through a 0.5 A fuse.
+
+* **Why 5 V is correct:** the lamp's rated range of 3 to 9 V contains 5 V (4.75-5.25 V with the rail's tolerance). No
+  second converter is needed and the lamps never see the raw 10-14.6 V battery.
+* **Current:** nine lamps lit are at most 0.135 A (9 x 15 mA), well inside the 0.5 A lamp fuse and the 3 A buck converter.
+* **Why 16 mm:** the larger lit area is clearly more visible than 6, 8 or 12 mm types, so each lamp carries more
+  weight on the panel.
+* **Risk (TO CONFIRM on arrival):** the page does not say at what voltage 15 mA applies. A 3-9 V lamp with a built-in
+  resistor draws less at 5 V than at its top voltage, and white versions are dimmer than red. Qualification step: on
+  arrival, measure every colour at 4.75, 5.0 and 5.25 V (current and brightness, indoors and in daylight) before
+  drilling the panel.
+* **No manufacturer datasheet:** same limitation as any generic lamp; the qualification measurements are the datasheet.
+  For a production build the same function can be met by a branded lamp (the APEM Q8 series has a datasheet, at several
+  times the price and with a 12 V rating), which would need a regulated 12 V branch.
+
+Options considered and dropped:
+
+| Option | Reason dropped |
 |---|---|
-| **For lamp A (6 V, 30 mm): a dedicated 6.0 V lamp rail** | a small adjustable buck converter from the battery (input rating above 14.6 V, output at least 0.5 A), adjusted and checked with a meter to 6.0 V **before any lamp is connected**, with the 0.5 A fuse; nine lamps at about 20 mA are 0.18 A; battery draw about 1.9 times lower than 12 V lamps for the same lamp current |
-| **For lamp B (3-9 V, 6 mm): the regulated 5 V rail** | 3-9 V covers 5 V, so no extra converter is needed; a 6.0 V rail would also be inside its range, so one 6.0 V lamp rail can serve both lamps if the panel mixes sizes |
-| Regulated 12 V branch | needs a buck-boost converter that covers the full 10-14.6 V battery range, then 12 V lamps; adds a converter, losses and a part to qualify |
-| Raw battery rail | only with lamps whose **manufacturer-documented operating range covers the whole usable battery range (10-14.6 V)**. A "12-24 V" label is not enough (the design review cites the 12 V APEM Q8 as rated 10.8-13.2 V; not verified here) |
-
-Selection rule for the lamp part: record the **exact manufacturer part number**, its permissible supply range and
-its current at the minimum and maximum of the range it will actually see (about 5.7 to 6.3 V for the 6 V rail,
-4.75 to 5.25 V for the 5 V rail).
-**TO CONFIRM:** the lamp part (section 3.2a). Do not run a 6 V lamp from the 5 V rail unless a bench test shows
-it is bright enough in every colour.
-
-Protection: the lamp branch has its own 0.5 A fuse.
-
-### 3.2a Candidate lamp A: Robu "AD16-30DS" 6 V (product page SKU 1364503 is the blue one)
-
-| Property (from the product page) | Value |
-|---|---|
-| Rating / operating voltage | 6 V, "AC/DC 6V" (no tolerance stated) |
-| Current consumption | "20" (the unit is not shown; taken as mA, **to verify**) |
-| Size | 30 mm; mounting hole 28 mm; head diameter 36 mm; length 54 mm |
-| Body / protection | plastic, IP65 |
-| Colours | the page shows blue, white, red, yellow and green versions |
-| Brand / MPN | "Generic" / "N/A" |
-| Price | 53 rupees each incl. GST (when viewed) |
-
-Assessment against this plan:
-
-1. **Size:** 30 mm is far larger than the 8-12 mm lamps discussed earlier. Nine lamps need a panel of about
-   150 x 150 mm at a 50 mm pitch, plus 54 mm of depth behind it. **TO CONFIRM:** the enclosure allows this; if the
-   panel must stay compact, choose 8-12 mm lamps instead.
-2. **Voltage:** rated 6 V with no tolerance. Do not feed it from the 5 V rail: lamps marked AC/DC may contain a
-   rectifier, and any drop in the lamp leaves an LED of a high-voltage colour (blue, white) very dim at 5 V. Use
-   the regulated 6.0 V rail of section 3.2.
-3. **No manufacturer part number or datasheet:** the BOM rule "exact manufacturer part number" cannot be met.
-   Acceptable for a prototype only after qualification (below); for a production build prefer a branded part with a
-   datasheet.
-4. **Qualification before the full order:** buy one lamp of each colour needed (white, green, amber/yellow, red)
-   and bench-test: current and brightness at 5.7, 6.0 and 6.3 V; temperature after an hour lit; blinking at
-   1 Hz and 100 ms pulses (no flicker, no delay from an internal capacitor); whether polarity matters.
-5. **Fit with the colour code:** white, green, amber and red are all offered; blue is not needed (reserved).
+| 30 mm AD16-30DS, 6 V, 53 rupees | needs a 6.0 V rail from a second buck converter, about 150 x 150 mm of panel and 54 mm depth, no stated voltage tolerance |
+| 6, 8 and 12 mm lamps of the same 3-9 V family (88-108 rupees) | smaller and less prominent; 16 mm chosen for clarity |
+| 10-24 V lamps (8 and 12 mm) | need at least 10 V; would not light from 5 V |
+| Raw battery rail | 10-14.6 V swing is outside the documented range of many 12 V lamps |
+| Mixed 16 mm / 12 mm panel | one size for all keeps the panel and the spares simple |
 
 ### 3.3 PCA9685 configuration and reset behaviour
 
@@ -174,104 +159,117 @@ Assessment against this plan:
   HEARTBEAT blinks from software: it visibly stops. A hardware supervisor that drives OE# high on a hang is
   possible later and is not part of this change.
 
-### 3.2b Candidate lamp B: Robu "Red 3-9V 6mm LED Metal Indicator Light with 15CM Cable" (SKU 1364600 is the red one)
-
-| Property (from the product page) | Value |
-|---|---|
-| Voltage rating | 3 to 9 V (DC; red and black leads, so polarity matters) |
-| Rated current | 10 mA |
-| Size / mounting hole | 6 mm / 6 mm |
-| Body / protection | stainless steel 304, IP65, 2 g |
-| Leads | 15 cm cable already attached |
-| Colours | the page shows green, amber, white, red and blue versions |
-| Brand / MPN | "Generic" / "N/A" |
-| Price | 99 rupees each incl. GST (when viewed) |
-
-Assessment:
-
-1. **Voltage:** 3-9 V covers the regulated 5 V rail, so no second converter is needed, and it also covers a 6.0 V rail.
-   Unlike lamp A there is a stated range, not a single rating.
-2. **Power:** 10 mA per lamp. Nine lamps lit are 0.09 A at 5 V: exactly the lamp allowance already inside the 5 V rail
-   budget of `HARDWARE_WIRING.md`.
-3. **Brightness is the risk, not current.** The page does not say at what voltage 10 mA applies. With a built-in
-   resistor sized for the top of a 3-9 V range, the current at 5 V may be well below 10 mA, and blue or white
-   versions (higher LED voltage) will be dimmer than red. A 6 mm lamp is also small. Test every colour at 4.75,
-   5.0 and 5.25 V, indoors and in daylight, before ordering the full set.
-4. **Mechanical:** a 6 mm hole and the short body make a compact panel (nine lamps fit in about 90 x 90 mm at a
-   30 mm pitch, leaving room for a legend under each). The 15 cm leads are short: splice to the driver board on a terminal strip or extend with
-   ferrules; keep the polarity (red to the supply, black to the MOSFET drain).
-5. **No manufacturer part number or datasheet:** same limitation as lamp A; qualification before the full order.
-6. **Colour code fit:** white, green, amber and red are shown; each colour is a separate product page, so confirm
-   each is in stock and has the same 3-9 V rating.
-
-### 3.2c Choosing between the two
-
-| Property | Lamp A: AD16-30DS | Lamp B: 6 mm metal |
-|---|---|---|
-| Supply | 6 V, no tolerance stated: needs a 6.0 V rail (second buck) | 3-9 V: the 5 V rail directly |
-| Current | "20" (unit unstated) | 10 mA |
-| Panel space for nine lamps | about 150 x 150 mm, 54 mm deep | about 90 x 90 mm, shallow |
-| Visual weight ("importance") | high, readable from a distance | low; needs good labels, check daylight visibility |
-| Extra hardware | adjustable 6 V buck | none |
-| Battery draw (all nine lit) | about 1.2 W | about 0.5 W |
-
-Recommendation: **lamp B on the 5 V rail for the whole panel** unless the team specifically wants large lamps for
-visual weight. If both are wanted, a mixed panel is possible with one 6.0 V lamp rail (both lamps work on it): put
-lamp A (30 mm) on the two red alarms, FAULT and SECURITY, and lamp B on the rest. Do not mix sizes without a reason:
-the colour code already carries the importance.
-
-### 3.2d Lamp B family: the same 3-9 V metal lamp in several sizes (Robu, generic, IP65, prices incl. GST when viewed)
-
-| Size | Price | Rated current | Mounting hole | Note |
-|---|---|---|---|---|
-| 6 mm | 99 rupees (red, with cable) | 10 mA | 6 mm | smallest, least prominent |
-| 8 mm | 88 rupees (green) | not checked | not checked | blue with cable also listed |
-| 12 mm | 108 rupees (red, with cable) | 10 mA | 10 mm | page showed "Very Low Stock" |
-| **16 mm** | **169 rupees (red, SKU 1364598)** | **15 mA** | confirm on the page's specification tab | blue, green, white, amber and red shown; one 5-star review |
-| 22 mm | 205 rupees (white) | not checked | not checked | large |
-
-If **visual clarity** is the priority, the 16 mm lamp is the next step up from 12 mm and still runs on the 5 V rail. Three
-ways to buy:
-
-| Panel | Lamps | Approximate cost |
-|---|---|---|
-| all 12 mm | 9 x 108 | about 970 rupees |
-| **mixed: the two red alarms (FAULT, SECURITY) at 16 mm, the rest at 12 mm** | 2 x 169 + 7 x 108 | about 1,095 rupees |
-| all 16 mm | 9 x 169 | about 1,520 rupees |
-
-The mixed panel puts visual weight where it matters (the red alarms) and needs no extra hardware, because both
-sizes share the 3-9 V range and the 5 V rail. Qualify first: buy one 12 mm and one 16 mm lamp in the same colour and
-compare brightness at 5 V indoors and in daylight before ordering the rest.
-
 ### 3.4 Mechanical and wiring
 
-* Use **one size for all lamps** unless the team chooses the mixed panel of section 3.2c. Lamp A: cut-out 28 mm,
-  54 mm of depth behind the panel. Lamp B: cut-out 6 mm, shallow body, 15 cm leads. For other types the
-  cut-out equals the lamp's mounting diameter per its datasheet. Check the
-  enclosure wall thickness, the nut thread length and the IP rating before drilling.
-* Leave at least one head diameter plus 10 mm between centres (about 46 mm for the 36 mm head of the candidate);
-  print each label directly under its lamp, with group headings.
-* Brightness must be readable at arm's length in daylight; a larger lamp is brighter than an 8 mm one.
-* Driver board inside the enclosure on a terminal strip; twisted pair per lamp; keep lamp wiring away from the
+Proposed panel layout (three columns of three lamps, one row per group; the team may reorder, but keep each lamp's
+colour as in section 2):
+
+```
+   SYSTEM        POWER (white)      HEARTBEAT (green)    FAULT (red)
+   COMMS         LORA TRAFFIC (wh)  CLOUD SYNC (green)   SECURITY (red)
+   PROCESS       IRRIGATION (green) RAIN LOCK (white)    BUFFER / SD (amber)
+                                    [ LAMP TEST button ]
+```
+
+The right-hand column carries the alarms (red, red, amber).
+
+* **Hole:** 16 mm for each lamp (per the product page). Drill with a step bit or a hole punch, deburr, and test-fit one
+  lamp in a scrap piece of the same panel material first.
+* **Pitch:** 35 mm between centres (lamp head plus room for a label under each lamp); panel area at least
+  about 120 x 140 mm including the group headings and the button.
+* **Depth:** the lamp body length is not given on the product page; measure the first lamp and allow that depth plus
+  wiring clearance behind the panel.
+* **Terminals:** the page does not say whether the lamp has solder tabs, screw terminals or leads. **TO CONFIRM on
+  arrival.** The BOM below covers the soldered case (wire, heat-shrink); change it if the lamps arrive with leads.
+* **Polarity:** the lamp is DC with a built-in resistor: positive to the 5 V (fused) side, negative to the MOSFET drain.
+  Verify with a bench supply and a current limit on the first lamp.
+* **Wiring:** a twisted pair per lamp to the screw-terminal blocks of the driver board; keep lamp wiring away from the
   LoRa antenna cable and the Pico serial cable.
+* **Labels:** one label under each lamp, one for the button, and the three group headings (13 labels), in
+  waterproof vinyl or printed tape.
 
-### 3.5 Bill of materials
+### 3.5 Bill of materials (complete)
 
-| Qty | Item | Specification to record |
-|---|---|---|
-| 1 | white lamp (POWER) | candidate B: Robu 3-9 V 6 mm metal lamp with cable, or candidate A: Robu AD16-30DS 6 V (order each colour's own SKU, qualify first); else exact manufacturer part number, supply range, current |
-| 2 | white lamp (LORA TRAFFIC, RAIN LOCK) | same |
-| 3 | green lamp (HEARTBEAT, CLOUD SYNC, IRRIGATION) | same |
-| 1 | amber lamp (BUFFER / SD) | same |
-| 2 | red lamp (FAULT, SECURITY) | same |
-| 1 | momentary push button (LAMP TEST) | |
-| 8 | N-MOSFET, 100 ohm gate resistor, 100 kohm gate pull-down | Rds(on) at 2.5 V gate, Vds rating (section 3.1) |
-| 1 | small adjustable buck converter set to 6.0 V (only for lamp A or a mixed panel) | input rating above 14.6 V, output at least 0.5 A |
-| 1 | 0.5 A fuse and holder for the lamp branch | |
-| 10 | legend plates (9 lamps and the button) and group headings | |
+Quantities include a small number of spares. Only the lamp price was seen on a product page (169 rupees for the
+red one); all other prices are left out on purpose until checked at order time.
 
-Lamp current is **measured**, not assumed: record it for the chosen part at the minimum and maximum supply
-(`NODE_B_POWER.md`, section 6).
+**A. Indicator lamps and control**
+
+| Qty | Item | Specification | Note |
+|---|---|---|---|
+| 3 | white 16 mm metal LED indicator lamp | 3-9 V, 15 mA, IP65, 16 mm hole | POWER, LORA TRAFFIC, RAIN LOCK |
+| 3 | green 16 mm metal LED indicator lamp | same | HEARTBEAT, CLOUD SYNC, IRRIGATION |
+| 1 | amber (yellow) 16 mm metal LED indicator lamp | same | BUFFER / SD |
+| 2 | red 16 mm metal LED indicator lamp | same (Robu SKU 1364598, 169 rupees) | FAULT, SECURITY |
+| 4 | spare lamps: one each of white, green, amber, red | same | prototype spares and the qualification set |
+| 1 | momentary push button, normally open, 16 mm panel mount | metal or sealed, IP65 if available | LAMP TEST |
+| 1 | spare push button | same | |
+
+The nine lamps cost about 1,521 rupees at 169 each (price seen for red only); with the four spares about 2,197. Confirm that
+each colour's own page shows 3-9 V, 15 mA and a 16 mm hole.
+
+**B. Switching and driver board**
+
+| Qty | Item | Specification | Note |
+|---|---|---|---|
+| 10 | N-channel MOSFET **IRLML6344TRPBF** (Infineon, SOT-23) | 30 V, Rds(on) 37 mohm max at Vgs 2.5 V, Vgs(th) 0.5-1.1 V, Vgs +-12 V | 8 used, 2 spare; verified on the Infineon datasheet |
+| 10 | SOT-23 to DIP breakout adapter boards | 2.54 mm pitch | for hand soldering on perfboard |
+| 10 | resistor 100 ohm, 1/4 W | 5% or better | gate series resistors (8 + 2 spare) |
+| 10 | resistor 100 kohm, 1/4 W | 5% or better | gate pull-downs (8 + 2 spare) |
+| 1 | electrolytic capacitor 100 uF, 16 V | | across the lamp rail near the driver |
+| 2 | ceramic capacitor 100 nF | | decoupling |
+| 1 | perfboard, double-sided, about 70 x 90 mm | | driver board; add a spare |
+| 2 | pin header strips, 2.54 mm, 1 x 40 | | board connections |
+| 20 | Dupont jumper wires, female-female | | PCA9685 channel header to the driver board |
+
+An alternative to the IRLML6344TRPBF is the AO3400A (SOT-23, 30 V): check the manufacturer datasheet for its
+Rds(on) at 2.5 V before using it; the distributor pages seen did not show that value.
+
+**C. Protection and power**
+
+| Qty | Item | Specification | Note |
+|---|---|---|---|
+| 1 | fuse holder (panel or inline) for 5 x 20 mm fuses | | lamp branch on the 5 V rail |
+| 5 | fuse 5 x 20 mm, 0.5 A, fast-acting | | 1 fitted, spares |
+| 1 | 5 V rail (buck converter, at least 3 A) | already specified in `NODE_B_POWER.md` | not a new purchase |
+
+**D. Wiring and connections**
+
+| Qty | Item | Specification | Note |
+|---|---|---|---|
+| 10 | screw terminal block, 2-way, 5.0 mm pitch | | one per lamp (9) and one for the button |
+| 2 | screw terminal block, 3-way, 5.0 mm pitch | | 5 V in, ground, spare |
+| 1 | hook-up wire 24 AWG, red, 5 m | stranded | lamp positive |
+| 1 | hook-up wire 24 AWG, black, 5 m | stranded | lamp negative |
+| 1 | hook-up wire 24 AWG, yellow, 3 m | stranded | gate and signal lines |
+| 1 | heat-shrink tubing assortment, 2-6 mm | | terminal insulation |
+| 1 | ferrule assortment, 0.25-0.5 mm2 | optional | tidy terminal ends |
+| 1 | cable tie and adhesive clip pack | | wire dressing behind the panel |
+
+**E. Labels and panel work**
+
+| Qty | Item | Specification | Note |
+|---|---|---|---|
+| 1 | waterproof vinyl label sheet or label-printer tape | | 13 labels: 9 lamps, the button, 3 group headings |
+| 1 | step drill bit or 16 mm hole punch | covers 16 mm | panel holes |
+| 1 | deburring tool or fine file | | edge finishing |
+
+**F. Test equipment (use what the project already has)**
+
+| Item | Use |
+|---|---|
+| digital multimeter with a mA range | lamp current at 4.75, 5.0 and 5.25 V |
+| adjustable bench supply, or the 5 V buck with its meter | qualification of each lamp colour |
+| polarity and brightness check on the first lamp of each colour | before drilling the panel |
+
+**G. Already part of Node B (not new purchases)**
+
+PCA9685 breakout, ESP32, the 5 V buck converter and the battery system, and the `AgroSmart_BringUp_NodeB` sketch,
+which will step through the lamps.
+
+**Order checklist:** (1) lamps A and the button, (2) MOSFETs and adapter boards, (3) resistors, capacitors, fuse
+parts, (4) terminals, wire and labels, (5) the panel tools. Order the lamps first; do the qualification before
+buying anything that depends on the lamp's terminal type or depth.
 
 ## 4. Firmware
 
@@ -315,12 +313,12 @@ Lamp current is **measured**, not assumed: record it for the chosen part at the 
 
 | Step | What | Who | Gate (done when) |
 |---|---|---|---|
-| 1 | Team confirms the eight functions, the lamp size, 5 V availability and the exact lamp part | team | list and part numbers agreed |
-| 2 | Order lamps, button, MOSFETs, fuse, legends | team | parts ordered |
+| 1 | Team confirms the eight functions (section 2) | team | list agreed |
+| 2 | Order the parts of section 3.5; qualify the lamps on arrival (section 3.2) | team | every colour measured at 4.75, 5.0, 5.25 V |
 | 3 | `lamp_logic` + tests + new accessors + profile switch + `led_task` changes + pin test | firmware | host tests pass, all variants build |
 | 4 | Update bring-up sketch: step through each lamp, read the button | firmware | builds, steps documented |
 | 5 | Update wiring page, file map, README | firmware | include check and pin tests pass |
-| 6 | Breadboard the driver stage on one lamp, then all eight | team | bring-up sketch lights each lamp in turn |
+| 6 | Build the driver board on perfboard: one lamp first, then all eight | team | bring-up sketch lights each lamp in turn |
 | 7 | Bench acceptance (section 6) | team | checklist signed |
 | 8 | Remove the RGB profile and `led_logic` | firmware | clean build, tests pass |
 
@@ -328,8 +326,7 @@ Steps 3 to 5 need no hardware and leave the RGB profile working for Monday.
 
 ## 6. Bench acceptance checklist
 
-1. Lamp supply at its minimum and maximum intended voltage (5.7 V and 6.3 V for the 6 V rail; 4.75 V and 5.25 V
-   for a 5 V rail): every lamp lit
+1. Lamp supply at its minimum and maximum intended voltage (4.75 V and 5.25 V): every lamp lit
    in turn through the bring-up sketch is clearly visible; note each lamp's measured current.
 2. Output polarity: PCA9685 channel HIGH lights the lamp, LOW turns it off, for all eight.
 3. Power on with the ESP32 unpowered and the lamp supply present: POWER lit, all other lamps dark.
@@ -350,9 +347,8 @@ Steps 3 to 5 need no hardware and leave the RGB profile working for Monday.
 ## 7. Open points
 
 * **TO CONFIRM:** the eight lamp functions and their wording (section 2).
-* **TO CONFIRM:** the lamp (section 3.2c): lamp B (6 mm, 3-9 V, 5 V rail, recommended) or lamp A (30 mm, 6 V rail,
-  150 x 150 mm panel and 54 mm depth), or a mixed panel.
-* Lamp size, exact part numbers and measured current.
+* **TO CONFIRM on arrival:** each colour's current and brightness at 4.75-5.25 V; terminal or lead type; lamp body depth;
+  that the page for each colour shows 3-9 V, 15 mA and a 16 mm hole.
 * `CLOUD_OK_TIMEOUT_MS`, the SECURITY hold time and the queue threshold (defaults in section 2).
 * Whether to build the optional expansion (section 2).
 * Whether to add a hardware supervisor on the PCA9685 output enable (section 3.3).

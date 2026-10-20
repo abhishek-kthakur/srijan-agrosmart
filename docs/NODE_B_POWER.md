@@ -22,9 +22,9 @@ it only warns reliably when the pack is nearly empty. Every part on the rail mus
 ## 2. Architecture
 
 ```
- battery + -[main fuse]-[isolator switch]-[TVS]-+-[buck 12.8 V -> 5 V, >= 3 A]--- 5 V rail ---+--> ESP32 VIN
- (BMS output)                                    |                                              +--> SD module, Pico VSYS
-                                                 +-[small buck -> 6.0 V]-[0.5 A fuse]--- 6 V lamp rail --> lamps (6 V)
+ battery + -[main fuse]-[isolator switch]-[TVS]---[buck 12.8 V -> 5 V, >= 3 A]--- 5 V rail ---+--> ESP32 VIN
+ (BMS output)                                                                                  +--> SD module, Pico VSYS
+                                                                                               +--[0.5 A lamp fuse]--> 9 lamps (3-9 V)
  battery - ------------------------------------ common ground (single star point) ----------------
 ```
 
@@ -33,11 +33,9 @@ it only warns reliably when the pack is nearly empty. Every part on the rail mus
   output with a meter (5.0-5.1 V) before connecting the ESP32**. Node C already uses a buck module of the same
   kind (LM2596) for its 5 V.
 * **3.3 V rail:** unchanged, from the ESP32 board's own regulator.
-* **Lamps:** DEFAULT a dedicated **6.0 V lamp rail** from a second, small adjustable buck converter, with its
-  own 0.5 A fuse (for the candidate 6 V lamp, `NODE_B_INDICATORS_PLAN.md` section 3.2a). Adjust it with a meter
-  before any lamp is connected. If 5 V lamps are chosen instead, they use the 5 V rail and no second converter is
-  needed. The lamps are never connected to the raw battery: its 10-14.6 V swing is outside the documented range
-  of many 12 V lamps.
+* **Lamps:** the nine 16 mm, 3-9 V, 15 mA indicator lamps run from this regulated 5 V rail through their own 0.5 A
+  fuse (`NODE_B_INDICATORS_PLAN.md`). They are never connected to the raw battery: its 10-14.6 V swing is outside
+  their 3-9 V rating.
 * **One common ground:** the battery negative is the single ground point for ESP32, buck converter, lamps
   and the Pico.
 
@@ -46,7 +44,7 @@ it only warns reliably when the pack is nearly empty. Every part on the rail mus
 | Item | Specification | Why |
 |---|---|---|
 | Main fuse | 2 A (fast or medium), in the battery positive wire within about 15 cm of the battery | the pack can deliver very large currents; a wiring fault must blow the fuse, not the wire |
-| Lamp fuse | 0.5 A, on the lamp rail | a shorted lamp must not drop the supply of the rest of Node B |
+| Lamp fuse | 0.5 A, 5 x 20 mm fast-acting, on the 5 V rail | a shorted lamp must not drop the supply of the rest of Node B |
 | Isolator switch | rated for the load, in the positive wire after the main fuse | safe service and storage |
 | Reverse-polarity protection | series diode or P-channel MOSFET on the input | wrong connection on the first install |
 | TVS diode | standoff voltage 15 V or higher | charger or solar spikes |
@@ -58,41 +56,28 @@ in flight could be lost. Section 5 reduces that risk.
 
 ## 4. Runtime estimate (to be measured)
 
-Worst-case and typical loads, using the budget in `HARDWARE_WIRING.md` and the lamp plan (6 V lamps of about
-20 mA on their own 6.0 V rail, eight controlled lamps plus POWER; the lamp current is the product page's
-unverified figure):
+Worst-case and typical loads, using the budget in `HARDWARE_WIRING.md` and the lamp plan (nine 16 mm lamps of 15 mA on
+the 5 V rail; the 15 mA is the product page's rating, the real current at 5 V is measured on the bench):
 
 | Load | Power at the battery (estimate) |
 |---|---|
-| 5 V rail at its peak without lamps (0.7 A budget minus its 0.09 A lamp allowance = 0.61 A), divided by 85% buck efficiency | about 3.6 W |
-| 6 V lamp rail, all nine lamps lit (0.18 A x 6 V, divided by 90% buck efficiency) | about 1.2 W |
+| 5 V rail at its 0.7 A peak (this already includes 0.09 A for lamps), divided by 85% buck efficiency | about 4.1 W |
+| Extra if all nine lamps are lit at 15 mA (0.135 A against the 0.09 A allowance) | about +0.3 W |
 | 5 V rail typical, without lamps (0.2-0.3 A, divided by 85% buck efficiency) | about 1.2-1.8 W |
-| Lamps typical (about 3.5 lamps' worth lit on average: POWER, HEARTBEAT at half duty, CLOUD SYNC; 0.07 A x 6 V, divided by 90%) | about 0.5 W |
+| Lamps typical (about 3.5 lamps' worth lit on average: POWER, HEARTBEAT at half duty, CLOUD SYNC; 0.0525 A x 5 V, divided by 85%) | about 0.3 W |
 
 | Case | Total | Runtime from about 138 Wh usable |
 |---|---|---|
-| Worst case (peak load, all nine lamps lit) | about 4.8 W | about 29 hours |
+| Worst case (peak load, all nine lamps lit) | about 4.4 W | about 31 hours |
 | Peak load, typical lamps | about 4.1 W | about 34 hours |
-| Typical load, typical lamps | about 1.7-2.3 W | about 60-81 hours (2.5-3.4 days) |
+| Typical load, typical lamps | about 1.5-2.1 W | about 66-92 hours (2.7-3.8 days) |
 
-So **a charged pack lasts from about a day (worst case) to about three days (typical) without charging.** For
-continuous field operation Node B needs a charging source (solar controller with a LiFePO4 profile, or mains with
-a LiFePO4 charger), sized from the measured average power.
+So **a charged pack lasts from about a day and a quarter (worst case) to about three and a half days (typical) without
+charging.** For continuous field operation Node B needs a charging source (solar controller with a LiFePO4 profile, or
+mains with a LiFePO4 charger), sized from the measured average power.
 
-**With lamp B (3-9 V, 6 mm, 10 mA) on the 5 V rail** (no second converter): all nine lamps lit are 0.09 A, which is
-already inside the 0.7 A peak budget, so the worst case is about 4.1 W (about 34 hours). Typical lamps (about 3.5 lamps'
-worth at 10 mA, 5 V, divided by 85%) are about 0.2 W, so the typical total is about 1.4-2.0 W, about 69-99 hours
-(2.9-4.1 days). These figures use the page's 10 mA rating; the real current at 5 V is measured on the bench.
-
-**With the 16 mm lamp of the same family (15 mA) on the 5 V rail:** all nine lamps lit are 0.135 A, 0.045 A above the
-allowance already inside the 0.7 A peak budget, so the worst case is about 4.4 W (about 31 hours). Typical lamps (about
-3.5 lamps' worth at 15 mA, divided by 85%) are about 0.3 W, so the typical total is about 1.5-2.1 W, about 66-92 hours
-(2.7-3.8 days). A mixed panel (two 16 mm, seven 12 mm) lies between the two cases.
-
-Why the lamps run from a regulated low-voltage rail: the same lamp current from a 12.8 V rail costs about 1.9 times the
-battery power (12.8 V against 6 V divided by the converter efficiency). Lit lamps are still a visible share of a battery
-budget, which is why low-current lamps matter (small 8-12 mm types usually draw about 10-20 mA; check the
-datasheet).
+Why the lamps run from the regulated 5 V rail: the same lamp current from the 12.8 V battery rail would cost about 2.2 times
+the battery power (12.8 V against 5 V divided by the converter efficiency), and a plain 12 V lamp would see up to 14.6 V.
 
 Charging must use a **LiFePO4 profile** (constant voltage about 14.4-14.6 V, no equalise or desulphation
 mode intended for lead-acid batteries). Connect Node B to the battery's output terminals, not directly to the
@@ -122,7 +107,7 @@ chemistry. If Node C is also moved to LiFePO4, the same review of thresholds app
 1. Measure the buck output with no load, then with the ESP32, radio and display connected: 5.0-5.1 V.
 2. Measure the battery current in three states: idle, WiFi uploading, pump command being sent. Use a meter in
    series or the INA219.
-3. Measure the current of one lamp at 5.7 V and at 6.3 V (the 6 V lamp rail, plus or minus 5%).
+3. Measure the current of one lamp of each colour at 4.75 V, 5.0 V and 5.25 V (the 5 V rail's tolerance).
 4. Compute the average power and update section 4 with the measured numbers.
 5. Check the ESP32 survives a brown-out when the supply is dropped slowly to 10 V (boot report appears again,
    no corrupt SD file).
