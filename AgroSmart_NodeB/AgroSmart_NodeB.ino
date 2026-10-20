@@ -5,6 +5,8 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <driver/gpio.h>
+#include <esp_heap_caps.h>
+#include <esp_ota_ops.h>
 #include "config.h"
 #include "pins.h"
 #include "queues.h"
@@ -146,6 +148,23 @@ static void logBootReport(bool sdMounted, bool profileFromSD)
     if (g_tasksFailed != 0) {
         LOG_ERROR("BOOT", "Some tasks did not start. The system is NOT fully operational.");
     }
+
+    // Memory budget: how full the firmware partition is, and how much contiguous heap a TLS upload can get.
+    const esp_partition_t *app = esp_ota_get_running_partition();
+    const uint32_t appBytes    = app ? app->size : 0;
+    const uint32_t sketchBytes = ESP.getSketchSize();
+    const uint32_t usedPercent = appBytes ? (sketchBytes * 100UL) / appBytes : 0;
+    LOG_INFO("BOOT", "Flash: chip %lu KB | app partition %lu KB | firmware %lu KB (%lu%%)",
+             (unsigned long)(ESP.getFlashChipSize() / 1024), (unsigned long)(appBytes / 1024),
+             (unsigned long)(sketchBytes / 1024), (unsigned long)usedPercent);
+    if (usedPercent >= FLASH_WARN_PERCENT) {
+        LOG_WARN(
+            "BOOT",
+            "Firmware fills %lu%% of its partition. Choose a larger Tools > Partition Scheme before adding features.",
+            (unsigned long)usedPercent);
+    }
+    LOG_INFO("BOOT", "Heap: free %lu B | largest block %lu B | lowest ever %lu B", (unsigned long)ESP.getFreeHeap(),
+             (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), (unsigned long)ESP.getMinFreeHeap());
     LOG_INFO("BOOT", "Missing parts are reported by their own task (LORA, ENV, SD, CLOUD) and by HEALTH.");
     LOG_INFO("BOOT", "=====================================================");
 }

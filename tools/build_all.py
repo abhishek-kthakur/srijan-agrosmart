@@ -4,6 +4,7 @@
     python tools/build_all.py                 # everything (about 15-30 min cold, minutes warm)
     python tools/build_all.py --only NodeB    # variants whose name contains the text (repeatable)
     python tools/build_all.py --jobs 2        # compile this many variants in parallel (default 2)
+    python tools/build_all.py --partition min_spiffs   # size the firmware against a 1.9 MB app partition
 
 Variants: each node with SRIJAN_ENABLED 0 and 1, Node B in bench-simulation mode, plus the Node B bring-up sketch.
 Build caches live under the system temp folder, so a repeat run only recompiles what changed.
@@ -22,6 +23,7 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 FQBN = "esp32:esp32:esp32"
+FQBN_FULL = FQBN             # FQBN plus any --partition option (set in main)
 FLASH_MAX = 1310720          # default 'huge-less' app partition of the generic ESP32 profile
 
 SRIJAN_ON = "compiler.cpp.extra_flags=-DSRIJAN_ENABLED=1"
@@ -57,7 +59,7 @@ def find_cli():
 
 def build(variant, cli, libraries, cache_root):
     name, sketch, prop = variant
-    cmd = [cli, "compile", "--fqbn", FQBN, "--libraries", libraries,
+    cmd = [cli, "compile", "--fqbn", FQBN_FULL, "--libraries", libraries,
            "--build-path", os.path.join(cache_root, name), os.path.join(ROOT, sketch)]
     if prop:
         cmd[2:2] = ["--build-property", prop]
@@ -83,11 +85,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", action="append", default=[], help="build only variants containing this text")
     ap.add_argument("--jobs", type=int, default=2)
+    ap.add_argument("--partition", help="Arduino partition scheme to build with, e.g. min_spiffs or huge_app "
+                                        "(default: the board's default 1.31 MB app partition)")
     args = ap.parse_args()
+    global FQBN_FULL
+    if args.partition:
+        FQBN_FULL = FQBN + ":PartitionScheme=" + args.partition
 
     cli = find_cli()
     libraries = os.environ.get("ARDUINO_LIBRARIES", os.path.join(ROOT, "libraries"))
-    cache_root = os.path.join(tempfile.gettempdir(), "agrosmart_build")
+    cache_root = os.path.join(tempfile.gettempdir(), "agrosmart_build" + ("_" + args.partition if args.partition else ""))
     os.makedirs(cache_root, exist_ok=True)
 
     chosen = [v for v in VARIANTS if not args.only or any(o.lower() in v[0].lower() for o in args.only)]
