@@ -25,6 +25,7 @@ it only warns reliably when the pack is nearly empty. Every part on the rail mus
  battery + -[main fuse]-[isolator switch]-[TVS]---[buck 12.8 V -> 5 V, >= 3 A]--- 5 V rail ---+--> ESP32 VIN
  (BMS output)                                                                                  +--> SD module, Pico VSYS
                                                                                                +--[0.5 A lamp fuse]--> 9 lamps (3-9 V)
+ battery + (after main fuse, isolator, TVS) ---[0.5 A buzzer fuse]--> 12 V panel buzzer (only if option B2)
  battery - ------------------------------------ common ground (single star point) ----------------
 ```
 
@@ -45,6 +46,7 @@ it only warns reliably when the pack is nearly empty. Every part on the rail mus
 |---|---|---|
 | Main fuse | 2 A (fast or medium), in the battery positive wire within about 15 cm of the battery | the pack can deliver very large currents; a wiring fault must blow the fuse, not the wire |
 | Lamp fuse | 0.5 A, 5 x 20 mm fast-acting, on the 5 V rail | a shorted lamp must not drop the supply of the rest of Node B |
+| Buzzer fuse | 0.5 A, 5 x 20 mm fast-acting, on the battery branch (12 V buzzer option only) | a shorted buzzer must not drop the battery rail |
 | Isolator switch | rated for the load, in the positive wire after the main fuse | safe service and storage |
 | Reverse-polarity protection | series diode or P-channel MOSFET on the input | wrong connection on the first install |
 | TVS diode | standoff voltage 15 V or higher | charger or solar spikes |
@@ -75,6 +77,9 @@ the 5 V rail; the 15 mA is the product page's rating, the real current at 5 V is
 So **a charged pack lasts from about a day and a quarter (worst case) to about three and a half days (typical) without
 charging.** For continuous field operation Node B needs a charging source (solar controller with a LiFePO4 profile, or
 mains with a LiFePO4 charger), sized from the measured average power.
+
+The **buzzer** adds at most about 30 mA (5 V type) or a similar current at 12 V (12 V panel type) and only while an alarm
+sounds and is not silenced, so it is negligible in the runtime table.
 
 Why the lamps run from the regulated 5 V rail: the same lamp current from the 12.8 V battery rail would cost about 2.2 times
 the battery power (12.8 V against 5 V divided by the converter efficiency), and a plain 12 V lamp would see up to 14.6 V.

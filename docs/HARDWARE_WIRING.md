@@ -25,7 +25,9 @@ folder may show earlier pin choices (SD CS on 15, rain gauge on a UART, ...): th
 | **17** (TX2) | Pico link | Pico **GP1** (UART0 RX) | UART2 default pins |
 | **16** (RX2) | Pico link | Pico **GP0** (UART0 TX) | UART2 default pins |
 
-Spare and safe for future use: **GPIO 25, 36, 39** (36 and 39 are input-only).
+Spare and safe for future use: **GPIO 25, 36, 39** (36 and 39 are input-only). Planned for the status panel
+(`NODE_B_INDICATORS_PLAN.md`, not yet in `pins.h`): GPIO 25 = LAMP TEST button, GPIO 39 = SILENCE button (input-only,
+needs an external pull-up).
 Never used: **0, 2, 12, 15** (boot-strapping), **6-11** (flash), **1, 3** (USB serial).
 16 GPIOs are used in total; the LEDs need none of them (they hang off the PCA9685).
 
