@@ -58,8 +58,8 @@ normally have pull-up resistors tied to their own VCC, which would pull the I2C 
 out of specification for the ESP32's pins and enough to damage the BMP280 (3.6 V maximum).
 Both chips run happily from 3.3 V. Only PCA9685 **V+** (the LED supply, separate pin) is 5 V.
 
-The indicator lamps do not use this 5 V rail: they run from the battery rail through their own fuse
-(`NODE_B_INDICATORS_PLAN.md`), and the PCA9685 V+ pin is not used with the MOSFET lamp stage.
+The indicator lamps (5 V types, DEFAULT) also run from this 5 V rail, through their own 0.5 A fuse and one
+MOSFET per lamp (`NODE_B_INDICATORS_PLAN.md`); the PCA9685 V+ pin is not used with the MOSFET lamp stage.
 
 USB alone (about 500 mA) is not enough: ESP32 with WiFi (~250 mA) + LoRa bursts (120 mA) +
 Pico + LEDs. Use a real 5 V supply and keep USB for programming only; do not feed 5 V into
