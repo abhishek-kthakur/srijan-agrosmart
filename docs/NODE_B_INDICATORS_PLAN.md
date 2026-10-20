@@ -220,6 +220,29 @@ visual weight. If both are wanted, a mixed panel is possible with one 6.0 V lamp
 lamp A (30 mm) on the two red alarms, FAULT and SECURITY, and lamp B on the rest. Do not mix sizes without a reason:
 the colour code already carries the importance.
 
+### 3.2d Lamp B family: the same 3-9 V metal lamp in several sizes (Robu, generic, IP65, prices incl. GST when viewed)
+
+| Size | Price | Rated current | Mounting hole | Note |
+|---|---|---|---|---|
+| 6 mm | 99 rupees (red, with cable) | 10 mA | 6 mm | smallest, least prominent |
+| 8 mm | 88 rupees (green) | not checked | not checked | blue with cable also listed |
+| 12 mm | 108 rupees (red, with cable) | 10 mA | 10 mm | page showed "Very Low Stock" |
+| **16 mm** | **169 rupees (red, SKU 1364598)** | **15 mA** | confirm on the page's specification tab | blue, green, white, amber and red shown; one 5-star review |
+| 22 mm | 205 rupees (white) | not checked | not checked | large |
+
+If **visual clarity** is the priority, the 16 mm lamp is the next step up from 12 mm and still runs on the 5 V rail. Three
+ways to buy:
+
+| Panel | Lamps | Approximate cost |
+|---|---|---|
+| all 12 mm | 9 x 108 | about 970 rupees |
+| **mixed: the two red alarms (FAULT, SECURITY) at 16 mm, the rest at 12 mm** | 2 x 169 + 7 x 108 | about 1,095 rupees |
+| all 16 mm | 9 x 169 | about 1,520 rupees |
+
+The mixed panel puts visual weight where it matters (the red alarms) and needs no extra hardware, because both
+sizes share the 3-9 V range and the 5 V rail. Qualify first: buy one 12 mm and one 16 mm lamp in the same colour and
+compare brightness at 5 V indoors and in daylight before ordering the rest.
+
 ### 3.4 Mechanical and wiring
 
 * Use **one size for all lamps** unless the team chooses the mixed panel of section 3.2c. Lamp A: cut-out 28 mm,

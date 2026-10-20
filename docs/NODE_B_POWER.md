@@ -84,6 +84,11 @@ already inside the 0.7 A peak budget, so the worst case is about 4.1 W (about 34
 worth at 10 mA, 5 V, divided by 85%) are about 0.2 W, so the typical total is about 1.4-2.0 W, about 69-99 hours
 (2.9-4.1 days). These figures use the page's 10 mA rating; the real current at 5 V is measured on the bench.
 
+**With the 16 mm lamp of the same family (15 mA) on the 5 V rail:** all nine lamps lit are 0.135 A, 0.045 A above the
+allowance already inside the 0.7 A peak budget, so the worst case is about 4.4 W (about 31 hours). Typical lamps (about
+3.5 lamps' worth at 15 mA, divided by 85%) are about 0.3 W, so the typical total is about 1.5-2.1 W, about 66-92 hours
+(2.7-3.8 days). A mixed panel (two 16 mm, seven 12 mm) lies between the two cases.
+
 Why the lamps run from a regulated low-voltage rail: the same lamp current from a 12.8 V rail costs about 1.9 times the
 battery power (12.8 V against 6 V divided by the converter efficiency). Lit lamps are still a visible share of a battery
 budget, which is why low-current lamps matter (small 8-12 mm types usually draw about 10-20 mA; check the
