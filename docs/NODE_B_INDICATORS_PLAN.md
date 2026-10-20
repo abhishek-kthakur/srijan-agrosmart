@@ -1,7 +1,8 @@
 # Node B - industrial panel indicators: plan
 
-Status: **decided** to replace the three RGB LEDs with panel-mount indicator lamps with a fixed functional
-colour code. Items marked **DEFAULT** are proposals the team can still change.
+Status: **decided** to replace the three RGB LEDs with small panel-mount indicator lamps (8, 10 or 12 mm)
+with a fixed functional colour code, powered from Node B's 12.8 V LiFePO4 battery (see `NODE_B_POWER.md`).
+Items marked **DEFAULT** are proposals the team can still change.
 
 ## 1. Colour code
 
@@ -81,20 +82,29 @@ Logic (priority order, evaluated every 50 ms):
 
 ### 3.2 Power
 
-* **DEFAULT lamp voltage: 12 V DC** (the common stock voltage for 22 mm LED lamps). It can be 24 V or 5 V
-  instead: only the lamp rating and the supply change, not the circuit or the firmware.
-* Budget: lamps x current each. Ten lamps at 20-30 mA is 0.2-0.3 A at 12 V. Take the real figure from the
-  lamp datasheet.
-* Source: a separate 12 V DC adapter of at least 0.5 A with its own 500 mA fuse. A boost converter from the 5 V
-  rail is possible but takes about 0.7 A from the 2 A budget the rest of Node B needs; not recommended.
-* All grounds meet at one point (ESP32, 5 V supply, 12 V supply). The POWER lamp is wired straight to the 12 V
-  rail so it shows the rail is present even if the firmware is dead.
-* Add reverse-polarity protection (series diode) on the 12 V input.
+* **Lamp supply: the battery rail** (12.8 V LiFePO4, 10 V to 14.6 V over its charge cycle), through a separate
+  0.5 A lamp fuse. The rest of Node B runs from a 5 V buck converter on the same battery
+  (`NODE_B_POWER.md`). No second adapter is needed.
+* **Lamp voltage rating:** choose lamps rated for the whole battery range: a 12-24 V DC wide-range type, or a
+  12 V type that the datasheet allows up to at least 15 V. A plain 12 V lamp at 14.6 V runs about 15-20% over
+  its current. Check the datasheet current at 12.8 V and at 14.6 V before ordering.
+* **Current:** small 8-12 mm indicator lamps usually draw about 10-20 mA (confirm per datasheet). Ten lamps
+  lit is about 0.1-0.2 A, five lit about 0.05-0.1 A (0.6-1.3 W). This is a large share of a battery budget
+  (`NODE_B_POWER.md` section 4), so prefer the lowest-current lamps that are still bright enough.
+* **Optional dimming:** the PCA9685 can lower lamp brightness by PWM (`LAMP_BRIGHTNESS_PERCENT`, default
+  100). It saves power and evens out the voltage spread, but some lamps contain their own current regulator
+  and do not dim cleanly: test one lamp first.
+* All grounds meet at one point (battery negative). The POWER lamp is wired straight to the lamp fuse output so it
+  shows the rail is present even if the firmware is dead.
 
 ### 3.3 Mechanical and wiring
 
-* Lamp cut-out per the chosen lamp's datasheet (22 mm lamps normally need a bore of about 22.3 mm); check the
-  enclosure wall thickness and the lamp's IP rating before drilling.
+* Use **one size for all lamps** (8, 10 or 12 mm, team's choice). The cut-out equals the lamp's mounting
+  diameter per its datasheet (the lamp body is usually metal with a nut behind the panel); check the enclosure
+  wall thickness, the thread length and the lamp's IP rating before drilling.
+* Small lamps put the ten lamps and the button in a compact block: keep at least two lamp diameters between
+  centres and print each label directly under its lamp, with the group headings above the groups.
+* Pick a brightness that can be read at arm's length in daylight; an 8 mm lamp is dimmer than a 12 mm one.
 * One engraved or printed legend per lamp and for the button, with the exact labels in section 2, and the three
   group headings STATUS, PUMP and LINKS.
 * Driver board inside the enclosure on a terminal strip; twisted pair per lamp; keep lamp wiring away from the
@@ -105,13 +115,13 @@ Logic (priority order, evaluated every 50 ms):
 
 | Qty | Item |
 |---|---|
-| 1 | white 22 mm LED panel lamp, 12 V DC (POWER) |
-| 5 | green 22 mm LED panel lamp, 12 V DC (SYSTEM OK, PUMP RUN, NODE A LINK, NODE C LINK, CLOUD) |
-| 1 | amber 22 mm LED panel lamp, 12 V DC (WARNING) |
-| 3 | red 22 mm LED panel lamp, 12 V DC (FAULT, E-STOP, PUMP FAULT) |
+| 1 | white small LED panel lamp (8, 10 or 12 mm), 12-24 V DC (POWER) |
+| 5 | green small LED panel lamp (8, 10 or 12 mm), 12-24 V DC (SYSTEM OK, PUMP RUN, NODE A LINK, NODE C LINK, CLOUD) |
+| 1 | amber small LED panel lamp (8, 10 or 12 mm), 12-24 V DC (WARNING) |
+| 3 | red small LED panel lamp (8, 10 or 12 mm), 12-24 V DC (FAULT, E-STOP, PUMP FAULT) |
 | 1 | momentary push button, panel mount (LAMP TEST) |
 | 9 | logic-level N-channel MOSFET, 100 ohm gate resistor, 100 kohm gate pull-down |
-| 1 | 12 V DC adapter, at least 0.5 A, with 500 mA fuse and reverse-polarity diode |
+| 1 | 0.5 A lamp fuse and holder (the battery, main fuse, isolator and buck converter are in `NODE_B_POWER.md`) |
 | 1 | terminal strip / small driver board, ferrules, twisted pair |
 | 11 | legend plates (10 lamps + the button) and 3 group headings |
 
@@ -154,7 +164,7 @@ Logic (priority order, evaluated every 50 ms):
 
 | Step | What | Who | Gate (done when) |
 |---|---|---|---|
-| 1 | Team confirms lamp set, lamp voltage and part sizes (sections 2, 3.2) | team | list agreed |
+| 1 | Team confirms lamp set, lamp size, voltage rating and current (sections 2, 3.2) | team | list agreed |
 | 2 | Order lamps, button, MOSFET parts, 12 V supply, legends | team | parts ordered |
 | 3 | `lamp_logic` + tests + profile switch + `led_task` changes + pin test | firmware | host tests pass, all variants build |
 | 4 | Update bring-up sketch: step through each lamp, read the button | firmware | builds, steps documented |
@@ -181,7 +191,9 @@ Steps 3 to 5 do not need the hardware and can be done now; they leave the RGB pr
 
 ## 7. Open points
 
-* Final lamp voltage and exact current per lamp (from the datasheet).
+* Lamp size (8, 10 or 12 mm), its voltage rating against the 10-14.6 V battery range, and its exact current
+  (from the datasheet).
+* Whether to add the INA219 battery monitor and a LOW BATTERY lamp or message (`NODE_B_POWER.md` section 5).
 * Label wording and language on the legends.
 * Whether to add the hardware watchdog on the PCA9685 output-enable (section 4.2).
 * Whether blue should be used later for a "reset needed" lamp (reserved, section 1).

@@ -49,7 +49,7 @@ Three rails, one common ground.
 
 | Rail | Source | Feeds |
 |---|---|---|
-| **5 V** | external 5 V / 2 A supply into the ESP32 **VIN** pin | SD module VCC, PCA9685 **V+** (LED supply), Pi Pico **VSYS** |
+| **5 V** | buck converter from the 12.8 V LiFePO4 battery, 3 A or more (`NODE_B_POWER.md`); on the bench a 5 V / 2 A supply | ESP32 **VIN**, SD module VCC, Pi Pico **VSYS** |
 | **3.3 V** | the ESP32 board's 3V3 pin | LoRa VCC, BMP280 VCC, DS3231 VCC, PCA9685 **VCC**, rain gauge VCC |
 | **GND** | one common ground | everything, including the Pico |
 
@@ -57,6 +57,9 @@ Do **not** power the DS3231 or the PCA9685 logic (VCC) from 5 V. Their breakout 
 normally have pull-up resistors tied to their own VCC, which would pull the I2C lines to 5 V:
 out of specification for the ESP32's pins and enough to damage the BMP280 (3.6 V maximum).
 Both chips run happily from 3.3 V. Only PCA9685 **V+** (the LED supply, separate pin) is 5 V.
+
+The indicator lamps do not use this 5 V rail: they run from the battery rail through their own fuse
+(`NODE_B_INDICATORS_PLAN.md`), and the PCA9685 V+ pin is not used with the MOSFET lamp stage.
 
 USB alone (about 500 mA) is not enough: ESP32 with WiFi (~250 mA) + LoRa bursts (120 mA) +
 Pico + LEDs. Use a real 5 V supply and keep USB for programming only; do not feed 5 V into
@@ -70,7 +73,7 @@ Decoupling on the breadboard: 10 uF + 100 nF across the LoRa VCC/GND pins, 100 u
 | ESP32 pin | Feeds | Why |
 |---|---|---|
 | **3V3** | SX1278 Ra-02, BMP280, DS3231, PCA9685 **VCC**, rain gauge | all of these are 3.3 V parts or accept it; none may see 5 V on its logic pins |
-| **5V / VIN** | SD module VCC, PCA9685 **V+**, Pi Pico **VSYS** | the SD module wants 4.5-5.5 V (it has its own 3.3 V regulator); V+ is the LED supply |
+| **5V / VIN** | SD module VCC, Pi Pico **VSYS** | the SD module wants 4.5-5.5 V (it has its own 3.3 V regulator) |
 
 Rough current budget (typical / peak): ESP32 with WiFi 80 / 300 mA, LoRa TX 120 mA (from 3V3),
 SD card write 30-100 mA (5 V), Pico 40-100 mA (5 V), nine LED channels at ~10 mA 0-90 mA (5 V).
