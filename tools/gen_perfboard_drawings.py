@@ -1215,7 +1215,8 @@ def sheet_harness():
          "F1 and the isolator are in this path; wire red/black"),
         ("J2", "3V3, GND, SDA (GPIO 21), SCL (GPIO 22)", "BMP280 remote board in a vented shield (or fitted inside)",
          "4-core 26 AWG, up to about 1 m", "I2C-0 shared with the RTC; never coat the sensor opening"),
-        ("J3", "3V3, GND, SDA (GPIO 33), SCL (GPIO 32)", "SEN0575 interface board inside the box; the bucket cable (reed switch) goes to that board through a gland",
+        ("J3", "3V3, GND, SDA (GPIO 33), SCL (GPIO 32)", "SEN0575 interface board inside the box; the bucket cable (reed switch) "
+         "goes to that board through a gland",
          "4-core 26 AWG, 0.2 m inside", "I2C-1 shared with the PCA9685; interface switch set to I2C"),
         ("J4", "9 channel wires (PWM 0..8) + 3 grounds (2 x 6 and 1 x 6 strips)", "RGB sub-board behind the panel: 3 RGB LEDs, 9 resistors",
          "12-core ribbon, 0.15-0.3 m", "resistors on the sub-board: about 330 ohm red, 220 ohm green and blue"),
