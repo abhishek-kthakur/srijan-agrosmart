@@ -160,39 +160,33 @@ so the harness carries the raw PCA9685 outputs and each LED is protected on its 
 
 ## 5. Perfboard layout
 
-Board: **double-sided perfboard, about 100 x 140 mm** (module footprints add up to roughly 7,600 mm2 out of 14,000 mm2).
-**TO CONFIRM** against the inner size of the 3D-printed enclosure.
+The complete drawings are in `docs/drawings/` (see its `README.md`): top view, solder-side wiring, elevations, enclosure plan
+and section, exploded view, system block diagram, power schematic, connector harness, migration map and a 1 : 1 template.
+They are generated from one data model and checked against `pins.h`.
 
-```
-        panel side (LED harness, HMI link) -> J4, J5
- +---------------------------------------------------------------+
- |  [ PCA9685 ]          [ J4 RGB ]   [ J5 HMI ]                 |  zone L (LEDs, I2C-1)
- |                                                               |
- |  [ J3 rain ]   [ ESP32 DevKit  ]   [ J2 remote BMP ]  [DS3231]|  zone D (digital) and zone S (sensors)
- |                [   USB at edge ]                              |
- |  [ SD module ]                                                |  zone D
- |                                                               |
- |  [ LoRa Ra-02 ]  ---> u.FL pigtail to SMA bulkhead (edge)     |  zone R (RF), far edge
- |                                                               |
- |  TP, F1, SW1, D1, TVS, C1, U1 (buck) , U2 (3.3 V option) J1   |  zone P (power), opposite edge to LoRa
- +---------------------------------------------------------------+
-        battery side (J1) , cable glands below
-```
+Board: **double-sided perfboard 100 x 150 mm**, four M3 holes 4 mm from each corner. **TO CONFIRM** against the inner size of
+the 3D-printed enclosure (the drawings assume an interior of 120 x 160 x 55 mm).
+
+| Zone | Contents (board coordinates in mm, origin top-left, component side) |
+|---|---|
+| L (top) | PCA9685 at (6, 6), 62.5 x 25.4; LoRa Ra-02 at (74, 6) in the RF corner with a 30 x 36 keep-out |
+| S (strip) | J4 RGB harness at (6, 46); J5 HMI at (24, 46); I2C-1 and RGB wiring channel |
+| D (middle) | DS3231 at (6, 56); J2 BMP at (32, 64); J3 rain at (32, 80); ESP32 at (44, 62) with USB at the right edge; micro-SD at (6, 98); J10 spare at (54, 96); U2 3.3 V buck at (76, 100) |
+| P (bottom) | U1 buck at (8, 128); C1, TVS1, D1, F1 along the bottom; J1 battery input at (88, 136) |
 
 Placement rules:
 
-1. **Power zone** on one end, as far as possible from the RF zone: the buck inductor radiates; keep at least 40 to 50 mm
-   between it and the LoRa module and its antenna cable.
-2. **RF zone** at the opposite end, with the module at the board edge nearest the antenna bulkhead; no signal wires under
-   or beside the module; the pigtail runs straight to the wall.
-3. **ESP32 centred**, USB port at an edge that lines up with the enclosure's USB opening or access.
-4. SPI wires of each module together, under 15 cm; I2C-0 and I2C-1 kept apart; SDA and SCL of one bus side by side.
-5. Decoupling capacitors **at each module's supply pins**: 10 uF + 100 nF at LoRa; 100 nF at every I2C part; 100 uF at the
-   5 V entry points.
-6. USB side clear so the DevKit can be unplugged without moving other parts; keep the BOOT and EN buttons reachable.
-7. Keep the DS3231's cell holder and the BMP280 opening free of solder flux and of coating.
-8. Four 3.2 mm mounting holes, 5 mm in from the corners, M3 standoffs 6 to 8 mm.
-9. Draw the layout on squared paper to scale with the real modules first, and have the team check it before soldering.
+1. **Power zone** at the bottom, **RF corner** at the top right: about 100 mm apart, so the buck inductor can not couple into the
+   receiver; no other wires or parts inside the RF keep-out.
+2. **ESP32 in the middle**, USB at the right edge facing the enclosure's USB opening. Its top header row carries the LoRa,
+   I2C-0 and UART signals (toward the top and left), its bottom row carries the SD, I2C-1 and DIO0 signals.
+3. SPI wires of each module together and short; I2C-0 and I2C-1 kept apart; SDA and SCL of one bus side by side.
+4. Decoupling at each module's supply pins: 10 uF + 100 nF at LoRa; 100 nF at every I2C part; 100 uF at the 5 V entry points.
+5. Ground: buses along the left edge, right edge and bottom, detoured around the four corner holes, with a single star point at
+   U1 OUT-; every module ground is a short spur to the nearest bus.
+6. Main current paths in 20 AWG solid wire, not solder bridges; signal wiring in 26 to 28 AWG insulated wire on the solder side.
+7. Keep the DS3231 cell holder and the BMP280 opening free of flux and coating.
+8. Print `PB-10_template_1to1.svg` at 100 % and check the layout against the real modules before soldering.
 
 ## 6. Migration order: breadboard to perfboard
 
@@ -234,7 +228,7 @@ so RSSI can be compared with the breadboard; the **Pico last**, because it is a 
 
 ## 8. Parts for the perfboard (beyond the modules already owned)
 
-Perfboard 100 x 140 mm double-sided (two); M3 standoffs and screws; female header strips (for sockets); male header strips;
+Perfboard 100 x 150 mm double-sided (two); M3 standoffs and screws; female header strips (for sockets); male header strips;
 JST-XH or screw terminals for J1 to J10; locking battery connector; fuse holder and 2 A slow-blow fuse; isolator switch
 (3 A DC or more); Schottky diodes (5 A class for D1, 1 A class for the VIN and VSYS feeds); TVS diodes (15 V class for the input,
 5 V class for the rail); electrolytic capacitors 470 uF to 1000 uF 25 V, 100 uF 16 V (several); ceramic capacitors 100 nF and
