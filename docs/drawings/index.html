@@ -1,0 +1,220 @@
+<title>PRAGYA Perfboard Drawings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: a drawing-office desk. Sheet index on the left, the selected A3 sheet on a neutral desk with zoom. */
+:root {
+  --bg: #eef1f2;
+  --panel: #fbfcfc;
+  --ink: #1b2428;
+  --muted: #55666d;
+  --line: #cbd5d8;
+  --accent: #0b6e7f;
+  --accent-ink: #ffffff;
+  --desk: #d9e0e2;
+  --ok: #1d7646;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101a1d; --panel: #162226; --ink: #e3ecee; --muted: #9db2b8; --line: #2b3d42;
+    --accent: #5ec3d6; --accent-ink: #06191d; --desk: #0b1214; --ok: #58c98a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101a1d; --panel: #162226; --ink: #e3ecee; --muted: #9db2b8; --line: #2b3d42;
+  --accent: #5ec3d6; --accent-ink: #06191d; --desk: #0b1214; --ok: #58c98a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 14px/1.5 var(--font-ui);
+  padding-block: 20px 32px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1500px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: grid; gap: 10px; }
+h1 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { margin: 0; color: var(--muted); max-width: 70ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chips li { font: 500 12px/1 var(--font-mono); padding: 7px 10px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 4px; }
+.chips li b { color: var(--ink); font-weight: 500; }
+.chips li.ok b { color: var(--ok); }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 16px; align-items: start; }
+nav { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; display: grid; gap: 2px; position: sticky; top: 12px; }
+nav a { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: baseline; padding: 9px 10px; border-radius: 4px; color: var(--ink); text-decoration: none; }
+nav a .no { font: 500 12px/1.3 var(--font-mono); color: var(--muted); }
+nav a .nm { font-weight: 500; }
+nav a:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+nav a[aria-current="page"] { background: var(--accent); color: var(--accent-ink); }
+nav a[aria-current="page"] .no { color: var(--accent-ink); opacity: 0.85; }
+nav a:focus-visible, button:focus-visible, .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sheet { display: grid; gap: 12px; min-width: 0; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; }
+.bar h2 { margin: 0; font-size: 19px; line-height: 1.25; font-weight: 600; }
+.bar p { margin: 2px 0 0; color: var(--muted); max-width: 70ch; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; background: var(--panel); }
+.seg button { font: 500 12px/1 var(--font-mono); padding: 9px 12px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.open { font: 500 12px/1 var(--font-mono); padding: 9px 12px; border: 1px solid var(--line); border-radius: 5px; color: var(--accent); background: var(--panel); text-decoration: none; }
+.desk { background: var(--desk); border: 1px solid var(--line); border-radius: 6px; padding: 14px; overflow: auto; max-height: 78vh; }
+.desk img { display: block; margin: 0 auto; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.25), 0 8px 24px rgba(0,0,0,0.18); max-width: 100%; height: auto; }
+.desk.zoomed img { max-width: none; }
+.check { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; }
+.check h3 { margin: 0 0 6px; font: 500 12px/1.2 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.check ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  nav { position: static; display: flex; overflow-x: auto; gap: 4px; }
+  nav a { grid-template-columns: auto; min-width: 150px; gap: 0; }
+  .desk { max-height: none; padding: 8px; }
+}
+@media (prefers-reduced-motion: no-preference) { nav a, .seg button { transition: background 0.12s ease; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>PRAGYA Node B perfboard drawings</h1>
+    <p class="sub">Ten A3 sheets of the same 100 &times; 150 mm board: where every part sits, how it is wired, how it is powered, how it fits the enclosure, and the order to build it.</p>
+    <ul class="chips" aria-label="Status">
+      <li><b>Draft R1</b> &middot; 2026-10-20</li>
+      <li class="ok">wiring check <b>0 warnings</b></li>
+      <li class="ok">ESP32 pins <b>match pins.h</b></li>
+      <li>module sizes <b>typical</b>: confirm against the parts</li>
+    </ul>
+  </header>
+
+  <div class="layout">
+    <nav id="nav" aria-label="Sheets"></nav>
+    <main class="sheet">
+      <div class="bar">
+        <div>
+          <h2 id="title"></h2>
+          <p id="summary"></p>
+        </div>
+        <div class="tools">
+          <div class="seg" role="group" aria-label="Zoom" id="zoom">
+            <button type="button" data-z="fit" aria-pressed="true">Fit</button>
+            <button type="button" data-z="1" aria-pressed="false">100%</button>
+            <button type="button" data-z="1.5" aria-pressed="false">150%</button>
+            <button type="button" data-z="2.2" aria-pressed="false">220%</button>
+          </div>
+          <a class="open" id="open" target="_blank" rel="noopener">Open sheet</a>
+        </div>
+      </div>
+      <div class="desk" id="desk"><img id="img" alt=""></div>
+      <p class="hint" id="meta"></p>
+      <section class="check" aria-labelledby="ct">
+        <h3 id="ct">What to check on this sheet</h3>
+        <ul id="checks"></ul>
+      </section>
+      <p class="hint">Use the left and right arrow keys to move between sheets. Scroll inside the sheet when zoomed.</p>
+    </main>
+  </div>
+</div>
+
+<script>
+var SHEETS = [
+  { id: "PB-01", file: "PB-01_top_view.svg", name: "Top view", title: "Top view: component side", scale: "1.75 : 1",
+    summary: "Every module, connector and pad on the board, with the zones, the RF keep-out and the heights of the parts.",
+    checks: ["The power zone is at the bottom and the RF corner at the top right, about 100 mm apart.",
+             "The ESP32 sits with its USB end at the right edge; the antenna end is at the left.",
+             "The PCA9685 with its channel headers is the tallest part, 18.6 mm."] },
+  { id: "PB-02", file: "PB-02_bottom_view.svg", name: "Bottom view", title: "Bottom view: solder side wiring", scale: "1.75 : 1, mirrored",
+    summary: "Every wire, coloured by net, drawn as you see it when the board is turned over.",
+    checks: ["Black ground buses run along both edges and the bottom, and detour around the four corner holes.",
+             "The orange 3.3 V trunk runs under the PCA9685 PWM row and feeds LoRa, the RTC, J2, J3 and the PCA9685.",
+             "Wires cross as insulated wire only; no wire passes through a pad of another net."] },
+  { id: "PB-03", file: "PB-03_elevations.svg", name: "Elevations", title: "Elevations: front and right side", scale: "2 : 1",
+    summary: "The height of every part above the board and the 8 mm standoff gap underneath.",
+    checks: ["The tallest part is 18.6 mm above the board.",
+             "Solder tails and wires stay inside the 8 mm gap below the board."] },
+  { id: "PB-04", file: "PB-04_enclosure.svg", name: "Enclosure", title: "Enclosure: plan and section A-A", scale: "1.3 : 1",
+    summary: "Where the wall openings go and how the board and the lid parts fit in a 120 × 160 × 55 mm interior.",
+    checks: ["The SMA bulkhead is on the top wall, the USB opening on the right wall and the SD hatch on the left wall.",
+             "Cable glands and the vent are on the bottom wall.",
+             "26.8 mm is free above the tallest part; the TFT and Pico hang 12 mm from the lid and clear it by 14.8 mm."] },
+  { id: "PB-05", file: "PB-05_exploded_view.svg", name: "Exploded view", title: "Exploded view", scale: "about 0.6 : 1",
+    summary: "Base, standoffs, perfboard with modules, and lid, pulled apart.",
+    checks: ["The perfboard stands on four M3 standoffs over the base.",
+             "The TFT, the Pico and the three RGB light pipes belong to the lid."] },
+  { id: "PB-06", file: "PB-06_system_block.svg", name: "System block", title: "System block diagram", scale: "not to scale",
+    summary: "Which part talks to which, on which GPIO pins, and what is exposed to the weather.",
+    checks: ["Red dashed boxes touch the weather: the antenna, the remote BMP280 and the rain bucket.",
+             "VSPI goes to LoRa, HSPI to the SD card, I2C-0 and I2C-1 to the sensors and the PCA9685, UART2 to the Pico."] },
+  { id: "PB-07", file: "PB-07_power_schematic.svg", name: "Power schematic", title: "Power schematic", scale: "not to scale",
+    summary: "From the 12.8 V battery to every rail: fuse, isolator, reverse-polarity diode, TVS, two buck converters and test points.",
+    checks: ["The path is J1, F1 2 A, the isolator, D1, TVS1 and C1, then U1 at 5.10 V.",
+             "U2 makes the 3.3 V peripheral rail; TVS2 clamps the 5 V rail.",
+             "Test points TP1 to TP4 let you measure each rail without probing parts."] },
+  { id: "PB-08", file: "PB-08_harness.svg", name: "Harness", title: "Connectors and cable harness", scale: "not to scale",
+    summary: "Every connector J1 to J10 and the antenna: pins, what it plugs into, the cable and notes.",
+    checks: ["The RGB resistors are on the sub-board, so J4 carries the raw PCA9685 outputs.",
+             "On J5, the ESP32 TX goes to the Pico RX (GP1) and the ESP32 RX comes from the Pico TX (GP0)."] },
+  { id: "PB-09", file: "PB-09_migration_steps.svg", name: "Build order", title: "Migration order", scale: "1.75 : 1",
+    summary: "The board coloured by build step, with the test that must pass before the next step.",
+    checks: ["Step 1 is the power section with nothing attached.",
+             "The breadboard stays intact and working until step 8, the 24-hour run, passes."] },
+  { id: "PB-10", file: "PB-10_template_1to1.svg", name: "1:1 template", title: "1:1 placement and drilling template", scale: "1 : 1",
+    summary: "Print at 100 % on A3 and lay the perfboard on it to place sockets and connectors.",
+    checks: ["The printed board outline must measure 100 × 150 mm.",
+             "Mark the four M3 holes at the crosses, 4 mm from each corner."] }
+];
+var cur = 0, zoom = "fit";
+var $ = function (id) { return document.getElementById(id); };
+
+function buildNav() {
+  var nav = $("nav");
+  SHEETS.forEach(function (s, i) {
+    var a = document.createElement("a");
+    a.href = "#" + s.id; a.dataset.i = i;
+    a.innerHTML = '<span class="no"></span><span class="nm"></span>';
+    a.children[0].textContent = s.id; a.children[1].textContent = s.name;
+    nav.appendChild(a);
+  });
+}
+function applyZoom() {
+  var img = $("img"), desk = $("desk");
+  if (zoom === "fit") { img.style.width = ""; desk.classList.remove("zoomed"); }
+  else { img.style.width = Math.round(1587 * parseFloat(zoom)) + "px"; desk.classList.add("zoomed"); }
+  Array.prototype.forEach.call($("zoom").children, function (b) { b.setAttribute("aria-pressed", String(b.dataset.z === zoom)); });
+}
+function show(i) {
+  cur = Math.max(0, Math.min(SHEETS.length - 1, i));
+  var s = SHEETS[cur];
+  $("title").textContent = s.id + "  " + s.title;
+  $("summary").textContent = s.summary;
+  $("meta").textContent = "Scale " + s.scale + ". A3 landscape, millimetres. Draft R1, sizes are typical.";
+  $("img").src = s.file; $("img").alt = s.title;
+  $("open").href = s.file;
+  var ul = $("checks"); ul.innerHTML = "";
+  s.checks.forEach(function (c) { var li = document.createElement("li"); li.textContent = c; ul.appendChild(li); });
+  Array.prototype.forEach.call($("nav").children, function (a, k) {
+    if (k === cur) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  applyZoom();
+}
+function fromHash() {
+  var h = (location.hash || "").replace("#", "");
+  var k = SHEETS.findIndex(function (s) { return s.id === h; });
+  show(k >= 0 ? k : 0);
+}
+buildNav();
+window.addEventListener("hashchange", fromHash);
+$("zoom").addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  zoom = b.dataset.z; applyZoom();
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "ArrowRight" && cur < SHEETS.length - 1) { location.hash = SHEETS[cur + 1].id; }
+  if (e.key === "ArrowLeft" && cur > 0) { location.hash = SHEETS[cur - 1].id; }
+});
+fromHash();
+</script>
