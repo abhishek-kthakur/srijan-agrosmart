@@ -1,6 +1,6 @@
 # Node B - industrial panel indicators: plan (revision 3)
 
-Status: **decided** to replace the three RGB LEDs with small panel-mount indicator lamps (8, 10 or 12 mm) with a
+Status: **decided** to replace the three RGB LEDs with panel-mount indicator lamps (candidate: the 30 mm AD16-30DS, section 3.2a; or small 8, 10 or 12 mm types) with a
 fixed functional colour code, powered from Node B's 12.8 V LiFePO4 battery (`NODE_B_POWER.md`).
 Revision 3 follows a design review. Items marked **DEFAULT** are proposals the team can still change; items
 marked **TO CONFIRM** need a decision or a datasheet value before the design is frozen.
@@ -10,7 +10,7 @@ marked **TO CONFIRM** need a decision or a datasheet value before the design is 
 | Review finding | Resolution |
 |---|---|
 | Lamp functions must match the eight diagnostic channels in the original brief | The baseline is now those eight functions plus a hardwired POWER lamp (section 2). The extra lamps of revision 2 (node links, pump fault, ...) are an optional expansion. **TO CONFIRM:** the eight functions as written in section 2 are taken from the review; they are not present in this repository |
-| A "12-24 V" lamp is not guaranteed to work from 10 V to 14.6 V | The lamps no longer connect to the raw battery. DEFAULT: **5 V lamps on the regulated 5 V rail** (section 3.2) |
+| A "12-24 V" lamp is not guaranteed to work from 10 V to 14.6 V | The lamps no longer connect to the raw battery. DEFAULT: **a regulated lamp rail matched to the lamp's rating**: 6.0 V from a small buck converter for the candidate 6 V lamp, or the 5 V rail for 5 V lamps (section 3.2) |
 | ULN2003 has 7 channels, not 8 | Corrected. Driver options re-stated with real channel counts (section 3.1) |
 | Gate threshold voltage is not enough to pick a MOSFET | Specified by guaranteed on-resistance at 2.5 V gate drive (section 3.1) |
 | PCA9685 output mode and reset behaviour undocumented | Documented, with bring-up tests (section 3.3) |
@@ -121,16 +121,46 @@ lamp that is about a fifth of the voltage and visibly dims it, so with 5 V lamps
 
 | Option | Verdict |
 |---|---|
-| **DEFAULT: 5 V lamps on the regulated 5 V rail** | the rail is already regulated and fused; no extra converter; eight lamps at about 20 mA are 0.16 A at 5 V, inside the 3 A buck converter; the draw from the battery is roughly half that of 12 V lamps for the same lamp current (5 V x current divided by converter efficiency, against 12.8 V x current) |
+| **DEFAULT for the 6 V candidate lamp: a dedicated 6.0 V lamp rail** | a small adjustable buck converter from the battery (input rating above 14.6 V, output at least 0.5 A), adjusted and checked with a meter to 6.0 V **before any lamp is connected**, with the 0.5 A fuse; nine lamps at about 20 mA are 0.18 A; battery draw about 1.9 times lower than 12 V lamps for the same lamp current |
+| 5 V lamps on the regulated 5 V rail | if 5 V lamps are chosen instead: the rail already exists; no extra converter |
 | Regulated 12 V branch | needs a buck-boost converter that covers the full 10-14.6 V battery range, then 12 V lamps; adds a converter, losses and a part to qualify |
 | Raw battery rail | only with lamps whose **manufacturer-documented operating range covers the whole usable battery range (10-14.6 V)**. A "12-24 V" label is not enough (the design review cites the 12 V APEM Q8 as rated 10.8-13.2 V; not verified here) |
 
 Selection rule for the lamp part: record the **exact manufacturer part number**, its permissible supply range and
-its current at the minimum and maximum of the range it will actually see (for the default, 4.75 to 5.25 V).
-**TO CONFIRM:** that 5 V versions exist in the chosen size, colour and quality; if not, fall back to the regulated 12 V
-branch.
+its current at the minimum and maximum of the range it will actually see (about 5.7 to 6.3 V for the 6 V rail,
+4.75 to 5.25 V for the 5 V rail).
+**TO CONFIRM:** the lamp part (section 3.2a). Do not run a 6 V lamp from the 5 V rail unless a bench test shows
+it is bright enough in every colour.
 
 Protection: the lamp branch has its own 0.5 A fuse.
+
+### 3.2a Candidate lamp: Robu "AD16-30DS" 6 V (product page SKU 1364503 is the blue one)
+
+| Property (from the product page) | Value |
+|---|---|
+| Rating / operating voltage | 6 V, "AC/DC 6V" (no tolerance stated) |
+| Current consumption | "20" (the unit is not shown; taken as mA, **to verify**) |
+| Size | 30 mm; mounting hole 28 mm; head diameter 36 mm; length 54 mm |
+| Body / protection | plastic, IP65 |
+| Colours | the page shows blue, white, red, yellow and green versions |
+| Brand / MPN | "Generic" / "N/A" |
+| Price | 53 rupees each incl. GST (when viewed) |
+
+Assessment against this plan:
+
+1. **Size:** 30 mm is far larger than the 8-12 mm lamps discussed earlier. Nine lamps need a panel of about
+   150 x 150 mm at a 50 mm pitch, plus 54 mm of depth behind it. **TO CONFIRM:** the enclosure allows this; if the
+   panel must stay compact, choose 8-12 mm lamps instead.
+2. **Voltage:** rated 6 V with no tolerance. Do not feed it from the 5 V rail: lamps marked AC/DC may contain a
+   rectifier, and any drop in the lamp leaves an LED of a high-voltage colour (blue, white) very dim at 5 V. Use
+   the regulated 6.0 V rail of section 3.2.
+3. **No manufacturer part number or datasheet:** the BOM rule "exact manufacturer part number" cannot be met.
+   Acceptable for a prototype only after qualification (below); for a production build prefer a branded part with a
+   datasheet.
+4. **Qualification before the full order:** buy one lamp of each colour needed (white, green, amber/yellow, red)
+   and bench-test: current and brightness at 5.7, 6.0 and 6.3 V; temperature after an hour lit; blinking at
+   1 Hz and 100 ms pulses (no flicker, no delay from an internal capacitor); whether polarity matters.
+5. **Fit with the colour code:** white, green, amber and red are all offered; blue is not needed (reserved).
 
 ### 3.3 PCA9685 configuration and reset behaviour
 
@@ -146,10 +176,12 @@ Protection: the lamp branch has its own 0.5 A fuse.
 
 ### 3.4 Mechanical and wiring
 
-* Use **one size for all lamps** (8, 10 or 12 mm). The cut-out equals the lamp's mounting diameter per its
-  datasheet; check the enclosure wall thickness, the thread length and the IP rating before drilling.
-* At least two lamp diameters between centres; print each label directly under its lamp, with group headings.
-* Brightness must be readable at arm's length in daylight; an 8 mm lamp is dimmer than a 12 mm one.
+* Use **one size for all lamps**. For the 30 mm candidate the cut-out is 28 mm and the body needs 54 mm of depth
+  behind the panel; for 8-12 mm types the cut-out equals the lamp's mounting diameter per its datasheet. Check the
+  enclosure wall thickness, the nut thread length and the IP rating before drilling.
+* Leave at least one head diameter plus 10 mm between centres (about 46 mm for the 36 mm head of the candidate);
+  print each label directly under its lamp, with group headings.
+* Brightness must be readable at arm's length in daylight; a larger lamp is brighter than an 8 mm one.
 * Driver board inside the enclosure on a terminal strip; twisted pair per lamp; keep lamp wiring away from the
   LoRa antenna cable and the Pico serial cable.
 
@@ -157,13 +189,14 @@ Protection: the lamp branch has its own 0.5 A fuse.
 
 | Qty | Item | Specification to record |
 |---|---|---|
-| 1 | white lamp (POWER) | exact manufacturer part number, supply range, current |
+| 1 | white lamp (POWER) | candidate: Robu AD16-30DS 6 V (order each colour's own SKU, qualify first); else exact manufacturer part number, supply range, current |
 | 2 | white lamp (LORA TRAFFIC, RAIN LOCK) | same |
 | 3 | green lamp (HEARTBEAT, CLOUD SYNC, IRRIGATION) | same |
 | 1 | amber lamp (BUFFER / SD) | same |
 | 2 | red lamp (FAULT, SECURITY) | same |
 | 1 | momentary push button (LAMP TEST) | |
 | 8 | N-MOSFET, 100 ohm gate resistor, 100 kohm gate pull-down | Rds(on) at 2.5 V gate, Vds rating (section 3.1) |
+| 1 | small adjustable buck converter set to 6.0 V (6 V lamps) | input rating above 14.6 V, output at least 0.5 A |
 | 1 | 0.5 A fuse and holder for the lamp branch | |
 | 10 | legend plates (9 lamps and the button) and group headings | |
 
@@ -225,7 +258,8 @@ Steps 3 to 5 need no hardware and leave the RGB profile working for Monday.
 
 ## 6. Bench acceptance checklist
 
-1. Lamp supply at its minimum and maximum intended voltage (4.75 V and 5.25 V for the default): every lamp lit
+1. Lamp supply at its minimum and maximum intended voltage (5.7 V and 6.3 V for the 6 V rail; 4.75 V and 5.25 V
+   for a 5 V rail): every lamp lit
    in turn through the bring-up sketch is clearly visible; note each lamp's measured current.
 2. Output polarity: PCA9685 channel HIGH lights the lamp, LOW turns it off, for all eight.
 3. Power on with the ESP32 unpowered and the lamp supply present: POWER lit, all other lamps dark.
@@ -246,7 +280,8 @@ Steps 3 to 5 need no hardware and leave the RGB profile working for Monday.
 ## 7. Open points
 
 * **TO CONFIRM:** the eight lamp functions and their wording (section 2).
-* **TO CONFIRM:** 5 V lamps available in the chosen size, colour and quality (section 3.2), or the fallback.
+* **TO CONFIRM:** the lamp part and size (section 3.2a): the 30 mm Robu AD16-30DS needs a 150 x 150 mm panel
+  area and 54 mm depth, and a 6.0 V rail; otherwise 8-12 mm lamps.
 * Lamp size, exact part numbers and measured current.
 * `CLOUD_OK_TIMEOUT_MS`, the SECURITY hold time and the queue threshold (defaults in section 2).
 * Whether to build the optional expansion (section 2).
