@@ -59,7 +59,7 @@ in every heartbeat) so a recorded command cannot be replayed later, with or with
 Pin map, power plan, per-part notes and the first-power-on checklist:
 `docs/HARDWARE_WIRING.md`. On the first power-on, flash
 `AgroSmart_BringUp_NodeB` instead of the Node B firmware: it prints PASS / WARN / FAIL for every
-connection and tells you whether the RGB LEDs are common-anode or common-cathode.
+connection and lights the five status LEDs one at a time so you can check their wiring and polarity.
 
 ## Conventions
 

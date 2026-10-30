@@ -1,6 +1,6 @@
 # Node B (PRAGYA) - perfboard design for the 3D-printed enclosure
 
-Status: **design proposal**. It follows the **present RGB architecture** (PCA9685 + three RGB LEDs, no panel lamps or
+Status: **design proposal**. It follows the **present LED architecture** (PCA9685 + five single-colour LEDs, no panel lamps or
 buzzer; those are a separate vote in `NODE_B_INDICATORS_PLAN.md`). Pin map, module list and supplies come from
 `pins.h` and `HARDWARE_WIRING.md`. Items marked **TO CONFIRM** need a measurement or a dimension from you.
 
@@ -16,7 +16,7 @@ buzzer; those are a separate vote in `NODE_B_INDICATORS_PLAN.md`). Pin map, modu
 | PCA9685 | I2C-1, 0x40 | VCC 3.3 V, V+ 5 V | SDA 33, SCL 32 |
 | SEN0575 rain gauge interface board | I2C-1, 0x1D | 3.3 V | SDA 33, SCL 32 |
 | Pi Pico 2W + TFT display | UART2 | 5 V on VSYS | TX 17 to Pico GP1, RX 16 from Pico GP0 |
-| 3 RGB LEDs + 9 resistors | PCA9685 channels 0 to 8 | from the PCA9685 outputs | - |
+| 5 single-colour LEDs (green, red, blue, white, yellow) + 5 resistors; see `HARDWARE_WIRING.md` section 4 | PCA9685 channels 0 to 4 (sink drive) | anodes via resistors from the 5 V rail | - |
 
 Spare ESP32 pins kept free for later: GPIO 25, 36, 39.
 
@@ -31,7 +31,7 @@ treatment.
 | **Rain gauge (tipping bucket)** | outdoors | only the bucket's cable (a reed switch, no electronics) leaves the box, through a cable gland with a drip loop; the interface board stays inside (as already specified) |
 | **BMP280 (air pressure and temperature)** | ambient pressure; air temperature that is not the box's own | **needs a decision (section 2.1)** |
 | **TFT display and touch** | visible and pressable | front window with a gasket; the touch layer needs a thin flexible film, not rigid glass (section 7) |
-| **RGB LEDs** | visible from outside | light pipes or diffusers through the panel; LEDs on a small sub-board behind them |
+| **Status LEDs** | visible from outside | light pipes or diffusers through the panel; LEDs on a small sub-board behind them |
 | **SD card** | a person can swap it | service hatch with a gasket, or card access inside the box (section 7) |
 | **ESP32 USB port** | programming | sealed cap, or keep the box open for programming |
 | **Battery input** | cable from outside | cable gland and an internal connector; fuse and isolator inside reach |
@@ -98,7 +98,8 @@ converter and the ESP32. **TO CONFIRM** which option the team chooses (the board
 | to ESP32 VIN | the DevKit regulator (and so the 3.3 V pins) | Schottky diode in series so a USB cable cannot back-feed the rail; 100 uF + 100 nF at VIN |
 | to SD module | VCC | 100 nF + 10 uF at the pins |
 | to Pico VSYS | Pi Pico 2W and the TFT | Schottky diode in series, so the Pico's USB port and this rail cannot back-feed each other; 100 uF at the connector |
-| to PCA9685 V+ | the board's V+ terminal | not used by the push-pull RGB drive; connect for completeness with 100 nF |
+| to PCA9685 V+ | the board's V+ terminal | not used by the sink-wired LEDs; connect for completeness with 100 nF |
+| to the LED sub-board | J4 5 V pin: the five LED resistors meet on a 5 V strip there | 100 nF on the sub-board; the chip only sinks the LED current |
 
 ### 3.3 3.3 V rail: two options (TO CONFIRM)
 
@@ -118,7 +119,7 @@ runs warm.
 | LoRa transmit | - | 120 mA | 3.3 V |
 | SD card write | 30 mA | 100 mA | 5 V |
 | Pi Pico + TFT | 40 mA | 100 mA | 5 V |
-| 3 RGB LEDs (from PCA9685 outputs) | about 10 mA | about 50 mA | 3.3 V |
+| 5 status LEDs (all five at most about 60 mA) | about 20 mA | about 60 mA | 5 V (sunk by the PCA9685) |
 | BMP280, DS3231, PCA9685 chip, rain gauge | under 15 mA | about 25 mA | 3.3 V |
 
 The 5 V rail peak is about 0.6 to 0.7 A, well inside a 3 A buck converter. With P2, a few tens of mA are saved at 5 V and the
@@ -143,7 +144,7 @@ end of the board). Optional: a small green LED with 1 kohm on the 5 V rail as a 
 | J1 | BATT+, BATT- | battery cable through a gland |
 | J2 | I2C-0 remote sensor: 3V3, GND, SDA (GPIO 21), SCL (GPIO 22) | remote BMP280 board (or fitted inside) |
 | J3 | I2C-1 rain gauge: 3V3, GND, SDA (GPIO 33), SCL (GPIO 32) | rain-gauge interface board (inside); bucket cable to that board through a gland |
-| J4 | RGB harness: PCA9685 channels 0 to 8 (nine wires) + 3 grounds | RGB LED sub-board behind the panel |
+| J4 | LED harness: PCA9685 channels 0 to 4 (five wires) + one 5 V wire | LED sub-board behind the panel |
 | J5 | HMI link: 5 V, GND, ESP32 TX (GPIO 17) to Pico GP1, ESP32 RX (GPIO 16) from Pico GP0 | Pico + TFT on the panel |
 | J6 | SD module (sockets): 5 V, GND, MISO 26, MOSI 13, SCK 14, CS 27 | SD module |
 | J7 | LoRa module (sockets): 3.3 V, GND, NSS 5, MOSI 23, MISO 19, SCK 18, RST 4, DIO0 35 | Ra-02 |
@@ -155,8 +156,8 @@ Use sockets (female headers) for the ESP32, LoRa, SD, DS3231 and PCA9685 so any 
 (JST-XH or screw terminals) for the cables that leave the board. Label every connector on the silkscreen side with pen or
 a label.
 
-The RGB resistors (about 330 ohm for red and 220 ohm for green and blue) go **on the small LED sub-board**, next to the LEDs,
-so the harness carries the raw PCA9685 outputs and each LED is protected on its own board (`HARDWARE_WIRING.md`, section 4).
+The five LED resistors (220 or 330 ohm per LED, table in `HARDWARE_WIRING.md` section 4) go **on the small LED sub-board**, between the
+5 V strip and each anode, so the harness carries the raw PCA9685 outputs and each LED is protected on its own board.
 
 ## 5. Perfboard layout
 
@@ -170,7 +171,7 @@ the 3D-printed enclosure (the drawings assume an interior of 120 x 160 x 55 mm).
 | Zone | Contents (board coordinates in mm, origin top-left, component side) |
 |---|---|
 | L (top) | PCA9685 at (6, 6), 62.5 x 25.4; LoRa Ra-02 at (74, 6) in the RF corner with a 30 x 36 keep-out |
-| S (strip) | J4 RGB harness at (6, 46); J5 HMI at (24, 46); I2C-1 and RGB wiring channel |
+| S (strip) | J4 LED harness at (6, 46); J5 HMI at (24, 46); I2C-1 and LED wiring channel |
 | D (middle) | DS3231 at (6, 56); J2 BMP at (32, 64); J3 rain at (32, 80); ESP32 at (44, 62) with USB at the right edge; micro-SD at (6, 98); J10 spare at (54, 96); U2 3.3 V buck at (76, 100) |
 | P (bottom) | U1 buck at (8, 128); C1, TVS1, D1, F1 along the bottom; J1 battery input at (88, 136) |
 
@@ -200,7 +201,7 @@ breadboard and continue.
 | 1 | **Power section on the perfboard, with nothing attached.** J1, F1, SW1, D1, TVS, C1, U1 (and U2 for P2), the 5 V TVS, test points | with a current-limited bench supply: reverse-polarity test, no-load 5.10 V, 1 A dummy load for 10 minutes (no overheating), 14.6 V and 10 V inputs, ripple |
 | 2 | **ESP32 on its socket** with the VIN diode and decoupling; feed it from the new 5 V rail; flash and open the serial monitor | boots, prints the boot report; measure 3V3; on P1 note the regulator temperature |
 | 3 | **I2C-0**: DS3231 socket and the BMP280 header (J2) | bring-up scan shows 0x68, 0x57, 0x76 |
-| 4 | **I2C-1 and the RGB setup**: PCA9685 socket, rain-gauge header (J3), RGB harness (J4) and the LED sub-board | scan shows 0x40, 0x1D; bring-up LED test (key `l`, then `i`) lights each LED and tells the polarity |
+| 4 | **I2C-1 and the status LEDs**: PCA9685 socket, rain-gauge header (J3), LED harness (J4) and the LED sub-board | scan shows 0x40, 0x1D; bring-up LED test (key `l`, then `i`) lights each of the five LEDs in turn and checks the polarity |
 | 5 | **SD module** on HSPI | bring-up SD test passes; a test file is written and read back |
 | 6 | **LoRa Ra-02** on VSPI with the antenna fitted first | bring-up radio check passes; a link to Node A or Node C works; note the RSSI against the breadboard at the same distance |
 | 7 | **Pico + TFT** over the HMI link (J5) | the display shows live data; the three buttons send their commands |
@@ -219,7 +220,7 @@ so RSSI can be compared with the breadboard; the **Pico last**, because it is a 
 | Antenna | SMA bulkhead hole (check the connector's thread size); wall thick enough to clamp; O-ring or gasket |
 | Cable glands | battery cable; rain-gauge bucket cable; the remote BMP280 cable if used (check PG7 or PG9 sizes against the cables) |
 | TFT window | opening sized to the active area plus a gasket frame; **thin flexible clear film** over the touch layer so a finger can press through it, sealed at the edge (a rigid window blocks a resistive touch) |
-| RGB light pipes | three holes for light pipes or diffusers, aligned with the sub-board LEDs |
+| LED light pipes | five small holes for light pipes or lenses, aligned with the sub-board LEDs; label them NODE B, FAULT, NODE A, NODE C, ATTENTION |
 | SD card | internal access with the lid open, or a gasketed service hatch; SDHC up to 32 GB only |
 | USB | sealed cap or internal access |
 | Vent | breathable membrane on a lower wall, away from the BMP280 opening if the sensor is inside |

@@ -78,7 +78,7 @@ Decoupling on the breadboard: 10 uF + 100 nF across the LoRa VCC/GND pins, 100 u
 | **5V / VIN** | SD module VCC, Pi Pico **VSYS** | the SD module wants 4.5-5.5 V (it has its own 3.3 V regulator) |
 
 Rough current budget (typical / peak): ESP32 with WiFi 80 / 300 mA, LoRa TX 120 mA (from 3V3),
-SD card write 30-100 mA (5 V), Pico 40-100 mA (5 V), nine LED channels at ~10 mA 0-90 mA (5 V).
+SD card write 30-100 mA (5 V), Pico 40-100 mA (5 V), five LED channels at ~10 mA 0-50 mA (5 V).
 The peak is about 600-700 mA, more than USB's 500 mA: **feed the 5 V pin / VIN from a real 5 V /
 2 A supply** and use USB only for programming. The board's own 3.3 V regulator carries about
 400 mA at peak; it will run warm, which is normal.
@@ -136,14 +136,42 @@ confirm anything critical against the board in your hand.
   at 3.3 V. V+ = 5 V for the LEDs. OE tied to GND. The firmware selects push-pull outputs.
 * **Pi Pico 2W:** power on VSYS (5 V) and GND; GP0/GP1 cross-wired to the ESP32 as in section 1;
   the display and touch controller are wired on the Pico only (see `AgroSmart_PicoHMI/main.py`).
-* **3 RGB LEDs (4 legs):** CH0-2 = LED0 R, G, B; CH3-5 = LED1; CH6-8 = LED2. One resistor per
-  colour leg: about 330 ohm for red, 220 ohm for green and blue at 5 V. Common leg: to GND for a
-  common-cathode LED (the default), to 5 V for a common-anode LED. If yours are common-anode set
-  `LED_COMMON_ANODE 1` in `config.h`; the bring-up sketch shows which you have (key `l`, then `i`).
-  What they show (`led_logic.h`): LED0 system health (green breathing = ok, amber blink = warning,
-  red = fault); LED1 radio links (blue = Node A and C both alive, cyan = one, red blink = both
-  stale, off = none heard yet; a slow blink means WiFi is down); LED2 pump (teal fast blink =
-  pumping, amber slow blink = operator stop latched, red fast blink = Node C hardware fault).
+* **Status LEDs: one set of five single-colour 5 mm LEDs, sink-wired.** Each LED has its own PCA9685 channel,
+  one fixed colour and one panel label; the **pattern** carries the state. Per LED: anode (long leg) -> resistor
+  -> 5 V; cathode (short leg) -> the PCA9685 channel pin. The pin goes LOW to light it, so the firmware runs
+  with `LED_COMMON_ANODE 1` (the default in `config.h`).
+
+  | Channel | LED / panel label | Resistor | Pattern | Meaning |
+  |---|---|---|---|---|
+  | CH0 | **green: NODE B** | 220 ohm | breathing | healthy, WiFi up |
+  | | | | double blink | healthy, WiFi down |
+  | | | | slow blink | warning: low heap or SD nearly full |
+  | | | | off | fault (the red lamp is lit instead) |
+  | CH1 | **red: FAULT** | 330 ohm | solid | Node B fault (any health fault) |
+  | | | | fast blink | Node C actuator hardware fault (outranks solid) |
+  | CH2 | **blue: NODE A** | 220 ohm | solid | heard recently |
+  | | | | slow blink | heard before, now stale |
+  | | | | off | nothing heard since boot |
+  | CH3 | **white: NODE C** | 330 ohm | solid | heard recently, pump idle |
+  | | | | fast blink | pump running |
+  | | | | slow blink | heard before, now stale |
+  | | | | off | nothing heard since boot |
+  | CH4 | **yellow: ATTENTION** | 330 ohm | solid | operator stop latched (automatic irrigation blocked) |
+  | | | | slow blink | Node C battery gate closed (irrigation held back) |
+  | | | | off | nothing needs attention |
+
+  Pattern timing: solid = always on; slow blink = 1 Hz (600 ms on, 400 ms off); fast blink = 4 Hz (100 ms on,
+  150 ms off); double blink = two 100 ms flashes then a pause (1 s cycle); breathing = 3 s cycle. Green or red is
+  always showing something, so a fully dark panel means no power or firmware not running. Channels CH5 to CH15
+  are not connected. Colour meanings follow the usual industrial convention (IEC 60073: green normal, red fault,
+  yellow attention; from secondary sources). Resistor values are estimates for typical forward voltages (red and
+  yellow about 2 V, green about 2.1 V or 3 V for "pure green", blue and white about 3 V) at 5 V, giving roughly
+  6 to 13 mA; check them against the datasheet of the LEDs you bought and keep each LED at or below 20 mA. Why sink
+  wiring: the PCA9685 push-pull outputs only swing to its VCC (3.3 V here), too little headroom for blue, white or
+  pure-green LEDs, so the LEDs are fed from 5 V and the chip only sinks the current (confirm its per-pin sink limit in
+  the NXP datasheet). Harness J4: the five channel wires plus one 5 V wire to a 5 V strip on the LED sub-board where
+  the five resistors meet; no ground is needed there. The bring-up sketch (key `l`) lights each channel in turn
+  and names the LED that should light; key `i` flips the polarity.
 
 ## 5. Breadboard routing rules
 
