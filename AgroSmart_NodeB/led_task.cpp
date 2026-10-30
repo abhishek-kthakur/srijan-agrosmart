@@ -1,20 +1,22 @@
 /**
  * @file    led_task.cpp
- * @brief   AgroSmart Node B - three RGB status LEDs on a PCA9685 (driver task)
+ * @brief   AgroSmart Node B - five status LEDs on a PCA9685 (driver task)
  *
  * Hardware:
  *   PCA9685 at 0x40 on I2C-1 (Wire1: SDA = GPIO 33, SCL = GPIO 32), 1 kHz, 12-bit.
- *   Three RGB LEDs on channels 0-8: LED n uses 3n (red), 3n+1 (green), 3n+2 (blue).
+ *   Five single-colour LEDs on channels 0-4 (green NODE B, red FAULT, blue NODE A, white NODE C,
+ *   yellow ATTENTION); the patterns that carry the state are in led_logic.h.
  *
  * What the LEDs show, and how a colour/pattern becomes PWM, is decided by led_logic.cpp (pure
  * logic, unit-tested on a PC). This file only gathers the inputs and writes the chip:
  *   * once every LED_HEALTH_POLL_MS it snapshots the system health and recomputes the colours;
  *   * every LED_UPDATE_PERIOD_MS it advances the patterns and, only if a duty changed, sends all
- *     nine channels in ONE I2C transaction (the chip auto-increments the register address).
+ *     five channels in ONE I2C transaction (the chip auto-increments the register address).
  *
- * Polarity: LED_COMMON_ANODE (config.h) selects common-anode wiring. Such LEDs light when the pin
- * goes LOW, so every duty is inverted and the "dark" state is full-on. Find out which you have
- * with the bring-up sketch (AgroSmart_BringUp_NodeB, key 'l' then 'i').
+ * Polarity: LED_COMMON_ANODE (config.h) selects sink wiring (anode to 5 V through a resistor,
+ * cathode on the PCA9685 pin). Such LEDs light when the pin goes LOW, so every duty is inverted and
+ * the "dark" state is full-on. Check it with the bring-up sketch (AgroSmart_BringUp_NodeB, key 'l'
+ * then 'i').
  *
  * Failure handling: if the PCA9685 does not answer at boot the task retries every 5 s instead of
  * ending; if it disappears at run time (I2C glitch) it is re-initialised.
@@ -38,7 +40,7 @@
 #include "logger.h"
 
 #ifndef LED_COMMON_ANODE
-#define LED_COMMON_ANODE 0
+#define LED_COMMON_ANODE 1
 #endif
 
 static_assert(LED_UPDATE_PERIOD_MS == LED_TICK_MS, "led_logic patterns are defined in 50 ms ticks");
@@ -53,8 +55,6 @@ static_assert(LED_UPDATE_PERIOD_MS == LED_TICK_MS, "led_logic patterns are defin
 #define PCA_MODE1_RESTART 0x80
 #define PCA_MODE2_TOTEM   0x04  // push-pull outputs
 #define PCA_FULL_BIT      0x10  // bit 4 of ON_H / OFF_H: channel fully on / fully off
-
-#define LED_TOTAL_CHANNELS (LED_COUNT * LED_CHANNELS_PER_LED)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // PCA9685 access (every call takes the I2C-1 mutex shared with the rain gauge)
@@ -82,13 +82,13 @@ static uint8_t pcaRead(uint8_t reg)
     return val;
 }
 
-// Write all nine channels in one transaction. Returns false if the chip did not acknowledge.
-static bool pcaWriteAll(const uint16_t duty[LED_TOTAL_CHANNELS])
+// Write all five channels in one transaction. Returns false if the chip did not acknowledge.
+static bool pcaWriteAll(const uint16_t duty[LED_CHANNEL_COUNT])
 {
     if (!lockI2C1(50)) return false;
     Wire1.beginTransmission(LED_PCA9685_ADDR);
     Wire1.write((uint8_t)PCA_LED0_ON_L);
-    for (int ch = 0; ch < LED_TOTAL_CHANNELS; ch++) {
+    for (int ch = 0; ch < LED_CHANNEL_COUNT; ch++) {
         const uint16_t d = duty[ch];
         if (d >= LED_PWM_MAX) {  // fully on
             Wire1.write((uint8_t)0x00);
@@ -115,9 +115,9 @@ static bool pcaWriteAll(const uint16_t duty[LED_TOTAL_CHANNELS])
 // Every LED dark. For common-anode LEDs "dark" means the pin is HIGH, i.e. the inverted duty.
 static bool pcaAllDark()
 {
-    uint16_t duty[LED_TOTAL_CHANNELS];
-    const uint16_t dark = led_channel_duty(0, 0, LED_COMMON_ANODE != 0);
-    for (int ch = 0; ch < LED_TOTAL_CHANNELS; ch++) duty[ch] = dark;
+    uint16_t duty[LED_CHANNEL_COUNT];
+    const uint16_t dark = led_channel_duty(0, LED_COMMON_ANODE != 0);
+    for (int ch = 0; ch < LED_CHANNEL_COUNT; ch++) duty[ch] = dark;
     return pcaWriteAll(duty);
 }
 
@@ -180,8 +180,8 @@ void vLedTask(void *pvParameters)
 {
     (void)pvParameters;
 
-    LOG_INFO("LED", "Task starting: PCA9685 on Wire1 (SDA=%d SCL=%d), 3 RGB LEDs, %s polarity", I2C1_SDA_PIN,
-             I2C1_SCL_PIN, LED_COMMON_ANODE ? "common-anode" : "common-cathode");
+    LOG_INFO("LED", "Task starting: PCA9685 on Wire1 (SDA=%d SCL=%d), 5 LEDs, %s polarity", I2C1_SDA_PIN, I2C1_SCL_PIN,
+             LED_COMMON_ANODE ? "sink (anode to 5 V)" : "source (LED to GND)");
     // Wire1 is begun once, centrally, in setup() - not here.
 
     bool pcaReady = false;
@@ -201,9 +201,9 @@ void vLedTask(void *pvParameters)
     }
     LOG_INFO("LED", "PCA9685 online. Status LEDs active.");
 
-    LedState state[LED_COUNT];
-    memset(state, 0, sizeof(state));  // all PAT_OFF until the first health poll
-    uint16_t lastDuty[LED_TOTAL_CHANNELS];
+    LedPattern pattern[LED_CHANNEL_COUNT];
+    memset(pattern, 0, sizeof(pattern));  // all PAT_OFF until the first health poll
+    uint16_t lastDuty[LED_CHANNEL_COUNT];
     memset(lastDuty, 0xFF, sizeof(lastDuty));  // impossible values: the first pass always writes
 
     uint32_t tick       = 0;
@@ -217,7 +217,7 @@ void vLedTask(void *pvParameters)
         if (firstPoll || (now - lastPollMs) >= LED_HEALTH_POLL_MS) {
             firstPoll  = false;
             lastPollMs = now;
-            led_compute(gatherInputs(getSystemHealth()), state);
+            led_compute(gatherInputs(getSystemHealth()), pattern);
 
             if (pcaRead(PCA_MODE1) == 0xFF) {  // chip vanished mid-run
                 LOG_WARN("LED", "PCA9685 lost - re-initialising");
@@ -229,12 +229,9 @@ void vLedTask(void *pvParameters)
             }
         }
 
-        uint16_t duty[LED_TOTAL_CHANNELS];
-        for (int led = 0; led < LED_COUNT; led++) {
-            const uint16_t level = led_pattern_level(state[led].pattern, tick);
-            duty[led * 3 + 0]    = led_channel_duty(state[led].color.r, level, LED_COMMON_ANODE != 0);
-            duty[led * 3 + 1]    = led_channel_duty(state[led].color.g, level, LED_COMMON_ANODE != 0);
-            duty[led * 3 + 2]    = led_channel_duty(state[led].color.b, level, LED_COMMON_ANODE != 0);
+        uint16_t duty[LED_CHANNEL_COUNT];
+        for (int ch = 0; ch < LED_CHANNEL_COUNT; ch++) {
+            duty[ch] = led_channel_duty(led_pattern_level(pattern[ch], tick), LED_COMMON_ANODE != 0);
         }
         if (memcmp(duty, lastDuty, sizeof(duty)) != 0) {
             if (pcaWriteAll(duty)) memcpy(lastDuty, duty, sizeof(duty));

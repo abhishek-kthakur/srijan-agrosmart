@@ -1,13 +1,5 @@
 #include "led_logic.h"
 
-const RgbColor LED_COLOR_OFF   = {0, 0, 0};
-const RgbColor LED_COLOR_GREEN = {0, 255, 0};
-const RgbColor LED_COLOR_AMBER = {255, 90, 0};
-const RgbColor LED_COLOR_RED   = {255, 0, 0};
-const RgbColor LED_COLOR_BLUE  = {0, 0, 255};
-const RgbColor LED_COLOR_CYAN  = {0, 255, 255};
-const RgbColor LED_COLOR_TEAL  = {0, 200, 150};
-
 // Half-sine for the breathing pattern: 60 steps x 50 ms = 3 s. Steps 33..59 are zero, so the LED
 // is fully off for the second half of the cycle ("breathe in, pause").
 static const uint16_t kBreatheLut[60] = {0,    142,  284,  424,  561,  693,  819,  938,  1048, 1148, 1238, 1317,
@@ -16,47 +8,47 @@ static const uint16_t kBreatheLut[60] = {0,    142,  284,  424,  561,  693,  819
                                          0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,
                                          0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0};
 
-static LedState make(RgbColor color, LedPattern pattern)
+void led_compute(const LedInputs &in, LedPattern out[LED_CHANNEL_COUNT])
 {
-    LedState s;
-    s.color   = color;
-    s.pattern = pattern;
-    return s;
-}
+    for (int ch = 0; ch < LED_CHANNEL_COUNT; ch++) out[ch] = PAT_OFF;
 
-void led_compute(const LedInputs &in, LedState out[LED_COUNT])
-{
-    // ── LED 0: overall system health ────────────────────────────────────────
+    // ── GREEN: Node B itself (the RED lamp takes over on a fault) ───────────
     if (in.any_fault || in.actuator_fault) {
-        out[LED_IDX_SYSTEM] = make(LED_COLOR_RED, PAT_SOLID);
-    } else if (in.heap_warn || in.sd_warn || in.battery_low) {
-        out[LED_IDX_SYSTEM] = make(LED_COLOR_AMBER, PAT_BLINK_SLOW);
+        // green stays dark
+    } else if (in.heap_warn || in.sd_warn) {
+        out[LED_CH_NODE_B_GREEN] = PAT_BLINK_SLOW;
+    } else if (!in.wifi_up) {
+        out[LED_CH_NODE_B_GREEN] = PAT_BLINK_DOUBLE;
     } else {
-        out[LED_IDX_SYSTEM] = make(LED_COLOR_GREEN, PAT_BREATHE);
+        out[LED_CH_NODE_B_GREEN] = PAT_BREATHE;
     }
 
-    // ── LED 1: radio links (colour) and WiFi (solid vs slow blink) ──────────
-    const bool anyAlive = in.node_a_alive || in.node_c_alive;
-    const bool anySeen  = in.node_a_seen || in.node_c_seen;
-    if (in.node_a_alive && in.node_c_alive) {
-        out[LED_IDX_LINKS] = make(LED_COLOR_BLUE, in.wifi_up ? PAT_SOLID : PAT_BLINK_SLOW);
-    } else if (anyAlive) {
-        out[LED_IDX_LINKS] = make(LED_COLOR_CYAN, in.wifi_up ? PAT_SOLID : PAT_BLINK_SLOW);
-    } else if (anySeen) {
-        out[LED_IDX_LINKS] = make(LED_COLOR_RED, PAT_BLINK_SLOW);  // had a link, lost it
-    } else {
-        out[LED_IDX_LINKS] = make(LED_COLOR_OFF, PAT_OFF);  // nothing heard since boot
-    }
-
-    // ── LED 2: pump / actuator ──────────────────────────────────────────────
+    // ── RED: fault ──────────────────────────────────────────────────────────
     if (in.actuator_fault) {
-        out[LED_IDX_PUMP] = make(LED_COLOR_RED, PAT_BLINK_FAST);
-    } else if (in.pump_running) {
-        out[LED_IDX_PUMP] = make(LED_COLOR_TEAL, PAT_BLINK_FAST);
-    } else if (in.manual_stop) {
-        out[LED_IDX_PUMP] = make(LED_COLOR_AMBER, PAT_BLINK_SLOW);
-    } else {
-        out[LED_IDX_PUMP] = make(LED_COLOR_OFF, PAT_OFF);
+        out[LED_CH_FAULT_RED] = PAT_BLINK_FAST;
+    } else if (in.any_fault) {
+        out[LED_CH_FAULT_RED] = PAT_SOLID;
+    }
+
+    // ── BLUE: Node A link ───────────────────────────────────────────────────
+    if (in.node_a_alive) {
+        out[LED_CH_NODE_A_BLUE] = PAT_SOLID;
+    } else if (in.node_a_seen) {
+        out[LED_CH_NODE_A_BLUE] = PAT_BLINK_SLOW;  // had a link, lost it
+    }
+
+    // ── WHITE: Node C link and pump ─────────────────────────────────────────
+    if (in.node_c_alive) {
+        out[LED_CH_NODE_C_WHITE] = in.pump_running ? PAT_BLINK_FAST : PAT_SOLID;
+    } else if (in.node_c_seen) {
+        out[LED_CH_NODE_C_WHITE] = PAT_BLINK_SLOW;  // had a link, lost it
+    }
+
+    // ── YELLOW: attention ───────────────────────────────────────────────────
+    if (in.manual_stop) {
+        out[LED_CH_ATTN_YELLOW] = PAT_SOLID;
+    } else if (in.battery_low) {
+        out[LED_CH_ATTN_YELLOW] = PAT_BLINK_SLOW;
     }
 }
 
@@ -68,15 +60,17 @@ uint16_t led_pattern_level(LedPattern pattern, uint32_t tick)
         case PAT_BLINK_SLOW: return (tick % 20) < 12 ? LED_PWM_MAX : 0;  // 600 ms on, 400 ms off
         case PAT_BLINK_FAST: return (tick % 5) < 2 ? LED_PWM_MAX : 0;    // 100 ms on, 150 ms off
         case PAT_BREATHE: return kBreatheLut[tick % 60];
+        case PAT_BLINK_DOUBLE: {  // 100 ms on, 100 ms off, 100 ms on, then 800 ms off
+            const uint32_t t = tick % 20;
+            return (t < 2 || (t >= 4 && t < 6)) ? LED_PWM_MAX : 0;
+        }
         case PAT_OFF:
         default: return 0;
     }
 }
 
-uint16_t led_channel_duty(uint8_t component, uint16_t level, bool common_anode)
+uint16_t led_channel_duty(uint16_t level, bool common_anode)
 {
     if (level > LED_PWM_MAX) level = LED_PWM_MAX;
-    uint32_t duty = ((uint32_t)component * level) / 255u;
-    if (duty > LED_PWM_MAX) duty = LED_PWM_MAX;
-    return common_anode ? (uint16_t)(LED_PWM_MAX - duty) : (uint16_t)duty;
+    return common_anode ? (uint16_t)(LED_PWM_MAX - level) : level;
 }

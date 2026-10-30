@@ -49,8 +49,8 @@
 
 // ── PCA9685 16-channel PWM LED driver (I2C-1 Wire1: SDA=33 SCL=32) ──────────
 // I2C address 0x40 (all address pins open - factory default), 1 kHz, 12-bit.
-// Three RGB LEDs on channels 0-8 (LED n: 3n = R, 3n+1 = G, 3n+2 = B); what each LED
-// shows is defined in led_logic.h. Common-anode polarity: LED_COMMON_ANODE in config.h.
+// Five single-colour LEDs on channels 0-4 (green, red, blue, white, yellow); the colour of each channel
+// and what it shows are defined in led_logic.h. Sink wiring (anode to 5 V): LED_COMMON_ANODE in config.h.
 #define LED_PCA9685_ADDR 0x40
 
 #endif

@@ -134,11 +134,11 @@
 // so after the first few millimetres it would stop meaning anything.
 #define RAIN_WINDOW_HOURS 24
 
-// Status LEDs are three RGB LEDs on the PCA9685. 0 = common cathode (common leg to GND: the PCA9685
-// pin goes HIGH to light a colour). 1 = common anode (common leg to 5 V: the pin goes LOW).
-// The bring-up sketch shows which you have (keys 'l' then 'i').
+// Status LEDs are five single-colour LEDs on the PCA9685. 1 = sink wiring (anode to 5 V through a
+// resistor, cathode on the PCA9685 pin: the pin goes LOW to light the LED) - the planned build.
+// 0 = source wiring (the pin goes HIGH, LED returns to GND). The bring-up sketch checks it (keys 'l', 'i').
 #ifndef LED_COMMON_ANODE
-#define LED_COMMON_ANODE 0
+#define LED_COMMON_ANODE 1
 #endif
 
 // Irrigation bookkeeping (see irrigation_ledger.h / manual_stop.h)

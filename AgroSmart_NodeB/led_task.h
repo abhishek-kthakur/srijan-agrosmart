@@ -3,10 +3,10 @@
 #define LED_TASK_H
 
 // ─────────────────────────────────────────────────────────────────────────────
-// led_task.h - AgroSmart Node B status LEDs (PCA9685 + three RGB LEDs)
+// led_task.h - AgroSmart Node B status LEDs (PCA9685 + five single-colour LEDs)
 //
 // Hardware : PCA9685 16-channel PWM driver on I2C-1 (Wire1), address 0x40, 1 kHz, 12-bit.
-//            LED n uses channels 3n (R), 3n+1 (G), 3n+2 (B).
+//            Channels 0-4, one LED each; colours and meaning: led_logic.h.
 //
 // What each LED shows and how it is decided: led_logic.h (pure logic, tested on a PC).
 // ─────────────────────────────────────────────────────────────────────────────

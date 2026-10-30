@@ -7,7 +7,7 @@
 //
 //   Serial monitor: 115200 baud. Tests run automatically at start. Then send:
 //     a  run everything again          c  scan both I2C buses
-//     l  RGB LED colour test           i  flip LED polarity and re-run the colour test
+//     l  status LED test (5 LEDs)      i  flip LED polarity and re-run the test
 //     r  rain gauge                    s  SD card
 //     o  LoRa radio (low power!)       p  Pico link (jumper GPIO16-GPIO17 for a loopback test)
 //
@@ -58,7 +58,7 @@ struct Result {
 };
 static Result g_results[16];
 static int g_nResults   = 0;
-static bool g_ledInvert = false;  // true = common-anode wiring (PWM must be inverted)
+static bool g_ledInvert = true;  // true = sink wiring: anode to 5 V, pin LOW lights the LED (config.h default)
 
 static void report(const char *name, Verdict v, const char *fmt, ...)
 {
@@ -265,7 +265,7 @@ static void testRain()
     report("Rain gauge SEN0575", V_PASS, "answers; tip the bucket by hand and press r: the tip count must rise");
 }
 
-// ── PCA9685 and RGB LEDs ────────────────────────────────────────────────────
+// ── PCA9685 and status LEDs ────────────────────────────────────────────────────
 static void pcaWrite(uint8_t reg, uint8_t val)
 {
     Wire1.beginTransmission(PCA9685_ADDR);
@@ -316,38 +316,39 @@ static bool pcaInit()
 
 static void allLedsOff()
 {
-    for (uint8_t c = 0; c < 9; c++) pcaChannel(c, 0);
+    for (uint8_t c = 0; c < 5; c++) pcaChannel(c, 0);
 }
 
 static void testLeds()
 {
-    clearResult("RGB LEDs (PCA9685)");
+    clearResult("Status LEDs (PCA9685)");
     if (!pcaInit()) {
-        report("RGB LEDs (PCA9685)", V_FAIL, "PCA9685 not found at 0x40");
+        report("Status LEDs (PCA9685)", V_FAIL, "PCA9685 not found at 0x40");
         return;
     }
-    Serial.printf("  Polarity assumed: %s. Watch the three LEDs.\n",
-                  g_ledInvert ? "COMMON ANODE (inverted)" : "COMMON CATHODE (normal)");
-    static const char *COL[] = {"RED", "GREEN", "BLUE"};
-    for (int led = 0; led < 3; led++) {
-        for (int c = 0; c < 3; c++) {
-            allLedsOff();
-            pcaChannel(led * 3 + c, 4095);
-            Serial.printf("    LED%d should show only %s\n", led, COL[c]);
-            delay(900);
-        }
+    Serial.printf("  Polarity assumed: %s. Watch the five LEDs, one at a time.\n",
+                  g_ledInvert ? "SINK (anode to 5 V, pin LOW = lit)" : "SOURCE (pin HIGH = lit)");
+    // Channel order = LedChannel in AgroSmart_NodeB/led_logic.h.
+    static const char *NAME[5] = {"GREEN (NODE B)", "RED (FAULT)", "BLUE (NODE A)", "WHITE (NODE C)",
+                                  "YELLOW (ATTENTION)"};
+    for (uint8_t ch = 0; ch < 5; ch++) {
+        allLedsOff();
+        pcaChannel(ch, 4095);
+        Serial.printf("    channel %u should light only: %s\n", ch, NAME[ch]);
+        delay(900);
     }
     allLedsOff();
-    for (int led = 0; led < 3; led++)
-        for (int c = 0; c < 3; c++) pcaChannel(led * 3 + c, 1200);
-    Serial.println("    all three LEDs dim WHITE for 1.5 s");
+    for (uint8_t ch = 0; ch < 5; ch++) pcaChannel(ch, 1200);
+    Serial.println("    all five LEDs dim for 1.5 s");
     delay(1500);
     allLedsOff();
-    Serial.println("  Did each LED show the colour named? If instead everything EXCEPT that colour lit");
-    Serial.println("  (e.g. cyan when RED was named) the LEDs are COMMON ANODE: send 'i' to invert and repeat.");
-    Serial.println("  If a colour is swapped (RED shows green), the R/G/B legs are wired in another order.");
-    report("RGB LEDs (PCA9685)", V_WARN, "ran; judge colours yourself (polarity: %s)",
-           g_ledInvert ? "anode" : "cathode");
+    Serial.println("  Did each step light exactly the LED named, in that colour?");
+    Serial.println("  If every LED EXCEPT the named one lit, the polarity is wrong: send 'i' to flip it and repeat.");
+    Serial.println(
+        "  If a wrong LED lit, that LED is on another channel: check the harness (docs/HARDWARE_WIRING.md).");
+    Serial.println("  In a dark room, check that no LED glows faintly while it should be off.");
+    report("Status LEDs (PCA9685)", V_WARN, "ran; judge the LEDs yourself (polarity: %s)",
+           g_ledInvert ? "sink" : "source");
 }
 
 // ── SD card ─────────────────────────────────────────────────────────────────
