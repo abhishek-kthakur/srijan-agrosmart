@@ -1,9 +1,10 @@
 """
-pilink.py — Pi Pico <-> Node B (ESP32) link over UART0 (Serial1)
+pilink.py — Pi Pico <-> Node B (ESP32) link over UART1
 
-Wiring:
-    ESP32 GPIO17 (TX2) -> Pico GP1 (UART0 RX)
-    ESP32 GPIO16 (RX2) <- Pico GP0 (UART0 TX)
+Wiring (GP0..GP7 belong to the parallel display, so the link uses UART1):
+    ESP32 GPIO17 (TX2) -> Pico GP9 (UART1 RX, pin 12)
+    ESP32 GPIO16 (RX2) <- Pico GP8 (UART1 TX, pin 11)
+    GND                -- GND
 
 Frame from Node B:
     [0x7E][TYPE][LEN_LO][LEN_HI][...DATA...][CRC8][0x7F]
@@ -38,6 +39,57 @@ CMD_STATUS_REQUEST = 0xA3
 
 HTASK_COUNT = 7
 HEALTH_QUEUE_COUNT = 9
+MAX_FRAME_LEN = 256  # largest real frame is 104 bytes; anything longer is line noise
+
+def _runtime(fmt):
+    """fmt with every 'x' pad turned into an 's' item, plus which unpacked items are real fields.
+
+    The formats below spell padding as 'x' (tests/test_uart_contract.py checks them against the C++
+    layout). MicroPython's struct module does not reliably know 'x', so at run time each pad is read as
+    a byte string and dropped."""
+    out, keep, i = "", [], 0
+    if fmt[0] in "<>!=@":
+        out, i = fmt[0], 1
+    while i < len(fmt):
+        n = ""
+        while fmt[i].isdigit():
+            n += fmt[i]
+            i += 1
+        code = fmt[i]
+        i += 1
+        if code == "x":
+            out += (n or "1") + "s"
+            keep.append(False)
+        elif code == "s":
+            out += n + "s"
+            keep.append(True)
+        else:
+            out += n + code
+            keep.extend([True] * int(n or "1"))
+    return out, keep
+
+
+def unpack(fmt, data):
+    rt, keep = _runtime(fmt)
+    return [v for v, k in zip(struct.unpack(rt, data), keep) if k]
+
+
+def pack(fmt, fields, values):
+    """values: dict by field name (str values are encoded); pads are zero-filled."""
+    rt, keep = _runtime(fmt)
+    out, it = [], iter(fields)
+    for k in keep:
+        if not k:
+            out.append(b"")
+            continue
+        v = values[next(it)]
+        out.append(v.encode() if isinstance(v, str) else v)
+    return struct.pack(rt, *out)
+
+
+def size(fmt):
+    return struct.calcsize(_runtime(fmt)[0])
+
 
 # Exact byte layout of SystemHealthState (ESP32 GCC natural alignment).
 # '<' = little-endian, no auto-padding — pad bytes ('x') inserted by hand
@@ -71,7 +123,7 @@ _HEALTH_FMT = (
     "7B"      # task_stale_count[HTASK_COUNT]              (96-102)
     "B"       # pending_reboot_reason                      (103)
 )
-HEALTH_STRUCT_SIZE = struct.calcsize(_HEALTH_FMT)  # must be 104
+HEALTH_STRUCT_SIZE = size(_HEALTH_FMT)  # must be 104
 
 _HEALTH_FIELDS = (
     "uptime_s", "reboot_count", "reboot_reason_last", "firmware_version",
@@ -96,7 +148,7 @@ _HEALTH_FIELDS = (
 
 # ── MasterSensorRecord (structs.h) — __attribute__((packed)), no padding ──
 _SENSOR_FMT = "<24sIIIB7fB6fB"
-SENSOR_STRUCT_SIZE = struct.calcsize(_SENSOR_FMT)  # must be 91
+SENSOR_STRUCT_SIZE = size(_SENSOR_FMT)  # must be 91
 
 _SENSOR_FIELDS = (
     "record_id", "timestamp_epoch", "boot_time_ms", "record_sequence",
@@ -110,7 +162,7 @@ _SENSOR_FIELDS = (
 
 # ── IrrigationDecision (structs.h) — natural GCC alignment ──
 _DECISION_FMT = "<24s24sIIIB3xffffffBBB1x"
-DECISION_STRUCT_SIZE = struct.calcsize(_DECISION_FMT)  # must be 92
+DECISION_STRUCT_SIZE = size(_DECISION_FMT)  # must be 92
 
 _DECISION_FIELDS = (
     "decision_id", "record_id",
@@ -121,7 +173,7 @@ _DECISION_FIELDS = (
 
 # ── FarmProfile (structs.h) — natural GCC alignment ──
 _CONFIG_FMT = "<BBHH2xfBB2x8fHB1x"
-CONFIG_STRUCT_SIZE = struct.calcsize(_CONFIG_FMT)  # must be 52
+CONFIG_STRUCT_SIZE = size(_CONFIG_FMT)  # must be 52
 
 _CONFIG_FIELDS = (
     "profile_version", "reserved", "farm_id", "field_id", "field_area_m2",
@@ -140,8 +192,10 @@ def crc8(data):
 
 
 class PiLink:
-    def __init__(self, uart_id=0, tx=Pin(0), rx=Pin(1), baud=115200):
-        self.uart = UART(uart_id, baudrate=baud, tx=tx, rx=rx)
+    def __init__(self, uart=None, uart_id=1, tx=8, rx=9, baud=115200):
+        """uart: an object with any()/read()/write() (the demo passes a simulated one);
+        None opens the real UART on the given pins."""
+        self.uart = uart if uart is not None else UART(uart_id, baudrate=baud, tx=Pin(tx), rx=Pin(rx))
         self._buf = bytearray()
         self._state = "WAIT_START"
         self._ptype = 0
@@ -169,7 +223,7 @@ class PiLink:
     def _parse_health(self, data):
         if len(data) != HEALTH_STRUCT_SIZE:
             return None
-        vals = struct.unpack(_HEALTH_FMT, data)
+        vals = unpack(_HEALTH_FMT, data)
         h = dict(zip(_HEALTH_FIELDS, vals))
         h["firmware_version"] = h["firmware_version"].split(b"\x00")[0].decode()
         h["task_stack_min"] = [h.pop("task_stack_min_%d" % i) for i in range(HTASK_COUNT)]
@@ -180,7 +234,7 @@ class PiLink:
     def _parse_sensor(self, data):
         if len(data) != SENSOR_STRUCT_SIZE:
             return None
-        vals = struct.unpack(_SENSOR_FMT, data)
+        vals = unpack(_SENSOR_FMT, data)
         s = dict(zip(_SENSOR_FIELDS, vals))
         s["record_id"] = s["record_id"].split(b"\x00")[0].decode()
         return s
@@ -188,7 +242,7 @@ class PiLink:
     def _parse_decision(self, data):
         if len(data) != DECISION_STRUCT_SIZE:
             return None
-        vals = struct.unpack(_DECISION_FMT, data)
+        vals = unpack(_DECISION_FMT, data)
         d = dict(zip(_DECISION_FIELDS, vals))
         d["decision_id"] = d["decision_id"].split(b"\x00")[0].decode()
         d["record_id"] = d["record_id"].split(b"\x00")[0].decode()
@@ -197,7 +251,7 @@ class PiLink:
     def _parse_config(self, data):
         if len(data) != CONFIG_STRUCT_SIZE:
             return None
-        vals = struct.unpack(_CONFIG_FMT, data)
+        vals = unpack(_CONFIG_FMT, data)
         return dict(zip(_CONFIG_FIELDS, vals))
 
     def _handle_frame(self, ptype, data):
@@ -234,7 +288,10 @@ class PiLink:
         chunk = self.uart.read(n)
         if not chunk:
             return []
+        return self.feed(chunk)
 
+    def feed(self, chunk):
+        """Run received bytes through the frame parser; returns the event names (see poll())."""
         events = []
         for byte in chunk:
             if self._state == "WAIT_START":
@@ -249,7 +306,11 @@ class PiLink:
             elif self._state == "WAIT_LEN_HI":
                 self._plen |= (byte << 8)
                 self._buf = bytearray()
-                self._state = "DATA" if self._plen > 0 else "CRC"
+                if self._plen > MAX_FRAME_LEN:
+                    self.packets_bad += 1
+                    self._state = "WAIT_START"  # not a frame: resynchronise on the next 0x7E
+                else:
+                    self._state = "DATA" if self._plen > 0 else "CRC"
             elif self._state == "DATA":
                 self._buf.append(byte)
                 if len(self._buf) >= self._plen:

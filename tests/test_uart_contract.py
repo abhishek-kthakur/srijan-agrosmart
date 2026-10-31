@@ -3,7 +3,7 @@
     python -I tests/test_uart_contract.py
 
 The Pico decodes Node B's packets by byte offset (AgroSmart_PicoHMI/pilink.py) and shows reason codes
-by number (main.py). Both are hand-written MicroPython that can not #include the C++ headers, so a
+by number (hmi_model.py). Both are hand-written MicroPython that can not #include the C++ headers, so a
 field added on one side silently shifts every later field on the other. This test builds a probe
 from the REAL C++ headers, asks the compiler for every size and offset, and compares them with what
 the Python side assumes. It also checks the framing bytes, the command bytes, the XOR checksum and the
@@ -154,12 +154,12 @@ class UartContract(unittest.TestCase):
     def test_reason_table_covers_every_decision_reason(self):
         enums = read(COMMON, "enums.h")
         c_codes = {int(v, 16) for v in re.findall(r"REASON_\w+\s*=\s*(0x[0-9A-Fa-f]+)", enums)}
-        main_py = read(PICO, "main.py")
-        table = re.search(r"DECISION_REASON_TEXT\s*=\s*\{(.*?)\}", main_py, re.S).group(1)
+        model_py = read(PICO, "hmi_model.py")
+        table = re.search(r"DECISION_REASON_TEXT\s*=\s*\{(.*?)\}", model_py, re.S).group(1)
         py_codes = {int(v, 16) for v in re.findall(r"(0x[0-9A-Fa-f]+)\s*:", table)}
         self.assertEqual(sorted(c_codes - py_codes), [], "reason codes the display can not name")
         self.assertEqual(sorted(py_codes - c_codes), [], "display names a reason the firmware never sends")
-        rain = int(re.search(r"^REASON_RAIN_LOCK\s*=\s*(0x[0-9A-Fa-f]+)", main_py, re.M).group(1), 16)
+        rain = int(re.search(r"^REASON_RAIN_LOCK\s*=\s*(0x[0-9A-Fa-f]+)", model_py, re.M).group(1), 16)
         self.assertEqual(rain, int(re.search(r"REASON_RAIN_LOCK\s*=\s*(0x[0-9A-Fa-f]+)", enums).group(1), 16))
 
 
