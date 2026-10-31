@@ -157,7 +157,7 @@ var SHEETS = [
   { id: "PB-08", file: "PB-08_harness.svg", name: "Harness", title: "Connectors and cable harness", scale: "not to scale",
     summary: "Every connector J1 to J10 and the antenna: pins, what it plugs into, the cable and notes.",
     checks: ["The RGB resistors are on the sub-board, so J4 carries the raw PCA9685 outputs.",
-             "On J5, the ESP32 TX goes to the Pico RX (GP1) and the ESP32 RX comes from the Pico TX (GP0)."] },
+             "On J5, the ESP32 TX goes to the Pico RX (GP9) and the ESP32 RX comes from the Pico TX (GP8)."] },
   { id: "PB-09", file: "PB-09_migration_steps.svg", name: "Build order", title: "Migration order", scale: "1.75 : 1",
     summary: "The board coloured by build step, with the test that must pass before the next step.",
     checks: ["Step 1 is the power section with nothing attached.",

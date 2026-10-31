@@ -22,8 +22,8 @@ folder may show earlier pin choices (SD CS on 15, rain gauge on a UART, ...): th
 | **22** | I2C-0 SCL | BMP280, DS3231 SCL | default I2C pin |
 | **33** | I2C-1 SDA | PCA9685 SDA, rain gauge SDA | not a boot pin |
 | **32** | I2C-1 SCL | PCA9685 SCL, rain gauge SCL | not a boot pin |
-| **17** (TX2) | Pico link | Pico **GP1** (UART0 RX) | UART2 default pins |
-| **16** (RX2) | Pico link | Pico **GP0** (UART0 TX) | UART2 default pins |
+| **17** (TX2) | Pico link | Pico **GP9** (UART1 RX, pin 12) | UART2 default pins |
+| **16** (RX2) | Pico link | Pico **GP8** (UART1 TX, pin 11) | UART2 default pins |
 
 Spare and safe for future use: **GPIO 25, 36, 39** (36 and 39 are input-only). Planned for the status panel
 (`NODE_B_INDICATORS_PLAN.md`, not yet in `pins.h`): GPIO 25 = LAMP TEST button, GPIO 39 = SILENCE button (input-only,
@@ -134,8 +134,13 @@ confirm anything critical against the board in your hand.
   microcontroller, output-enable pin, push-pull or open-drain outputs. Logic supply is
   2.3-5.5 V and the I2C lines have 10 k pull-ups to VCC (other): so **VCC = 3.3 V** keeps the bus
   at 3.3 V. V+ = 5 V for the LEDs. OE tied to GND. The firmware selects push-pull outputs.
-* **Pi Pico 2W:** power on VSYS (5 V) and GND; GP0/GP1 cross-wired to the ESP32 as in section 1;
-  the display and touch controller are wired on the Pico only (see `AgroSmart_PicoHMI/main.py`).
+* **Pi Pico 2W + 3.5" parallel TFT (ILI9486, resistive touch):** Pico VSYS from the 5 V rail through
+  a Schottky diode, display 5V straight from the 5 V rail (not from the Pico's VBUS, which only carries
+  5 V with a USB cable plugged in), one common GND. Link to Node B on the Pico's UART1: GP8 (TX) to
+  ESP32 GPIO 16, GP9 (RX) from ESP32 GPIO 17. Display pins: RST GP12, CS GP13, RS GP26, WR GP11,
+  RD GP10, D0 GP0, D1 GP27, D2-D6 GP2-GP6, D7 GP28. The touch plates share RS + D6 and WR + D7
+  (so RS and D7 sit on the analog pins GP26 and GP28). Full table and bring-up scripts:
+  `AgroSmart_PicoHMI/README.md`. Free Pico pins: GP1, GP7, GP14-GP22.
 * **Status LEDs: one set of five single-colour 5 mm LEDs, sink-wired.** Each LED has its own PCA9685 channel,
   one fixed colour and one panel label; the **pattern** carries the state. Per LED: anode (long leg) -> resistor
   -> 5 V; cathode (short leg) -> the PCA9685 channel pin. The pin goes LOW to light it, so the firmware runs

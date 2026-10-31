@@ -38,8 +38,8 @@
 #define RAIN_I2C_ADDR 0x1D  // SEN0575 in I2C mode (mode switch on the board must be set to I2C)
 
 // ── Pi Pico HMI co-processor link - UART2 (Serial2) ─────────────────────────
-// ESP32 GPIO17 (TX2) → Pi Pico GP1 (RX)
-// ESP32 GPIO16 (RX2) ← Pi Pico GP0 (TX)
+// ESP32 GPIO17 (TX2) → Pi Pico GP9 (UART1 RX)
+// ESP32 GPIO16 (RX2) ← Pi Pico GP8 (UART1 TX)   (the Pico's GP0..GP7 drive its parallel display)
 #define PILINK_TX_PIN 17  // ESP32 TX2 → Pi Pico RX
 #define PILINK_RX_PIN 16  // ESP32 RX2 ← Pi Pico TX
 #define PILINK_BAUD   115200

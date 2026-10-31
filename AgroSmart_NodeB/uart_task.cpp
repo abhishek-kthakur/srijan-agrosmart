@@ -11,8 +11,8 @@
 // Node A sensor data arrives via LoRa → lora_task, NOT here.
 //
 // Wire:
-//   ESP32 GPIO17 (TX2) → Pi Pico GP1 (RX)
-//   ESP32 GPIO16 (RX2) ← Pi Pico GP0 (TX)
+//   ESP32 GPIO17 (TX2) → Pi Pico GP9 (UART1 RX)
+//   ESP32 GPIO16 (RX2) ← Pi Pico GP8 (UART1 TX)
 // ============================================================
 
 #include <Arduino.h>

@@ -963,7 +963,7 @@ def sheet_iso():
     left, right = [], []
     top = zb + BOARD_T
     right.append(("LID 3 mm: gasket groove, TFT window, 3 light pipes", P(EXT_W - 8, 8, zl + LIDT)))
-    right.append(("TFT 2.8 in + Pico 2W (hang from the lid)", P(WALL + 60, WALL + 65, zl - 12)))
+    right.append(("TFT 3.5 in + Pico 2W (hang from the lid)", P(WALL + 60, WALL + 65, zl - 12)))
     right.append(("Ra-02 LoRa (u.FL pigtail to the wall)", P(BOX_OX + 85, BOX_OY + 15, top + 15)))
     right.append(("ESP32 DevKit on sockets", P(BOX_OX + 70, BOX_OY + 76, top + 14)))
     right.append(("J1 battery input, F1 fuse", P(BOX_OX + 93, BOX_OY + 140, top + 10)))
@@ -1037,8 +1037,8 @@ def sheet_block():
     box(sh, 281, 40, 50, 28, "BMP280 0x76", ["3.3 V only", "remote board or", "in a vented spot"], fill="#fff", stroke=RED, dash="3 2")
     box(sh, 337, 40, 50, 28, "DS3231 + EEPROM", ["0x68 / 0x57", "coin cell inside"], fill="#fff9c4")
     arrow(sh, [(242, 112), (258, 112), (258, 55), (275, 55)], label="J2", lx=252, ly=52)
-    box(sh, 275, 98, 118, 50, "Pi Pico 2W + TFT 2.8 in (on the panel)", ["UART2: ESP32 TX 17 -> Pico GP1",
-                                                                         "ESP32 RX 16 <- Pico GP0", "5 V on VSYS (through D3)",
+    box(sh, 275, 98, 118, 50, "Pi Pico 2W + TFT 3.5 in (on the panel)", ["UART2: ESP32 TX 17 -> Pico GP9",
+                                                                         "ESP32 RX 16 <- Pico GP8", "5 V on VSYS (through D3)",
                                                                          "touch: IRRIGATE, STOP, STATUS"], fill="#e1f5fe")
     arrow(sh, [(242, 142), (258, 142), (258, 123), (275, 123)], label="J5", lx=252, ly=139)
     box(sh, 275, 160, 118, 84, "I2C-1 bus: SDA 33, SCL 32", [], fill="#f3e5f5")
@@ -1220,7 +1220,7 @@ def sheet_harness():
          "4-core 26 AWG, 0.2 m inside", "I2C-1 shared with the PCA9685; interface switch set to I2C"),
         ("J4", "9 channel wires (PWM 0..8) + 3 grounds (2 x 6 and 1 x 6 strips)", "RGB sub-board behind the panel: 3 RGB LEDs, 9 resistors",
          "12-core ribbon, 0.15-0.3 m", "resistors on the sub-board: about 330 ohm red, 220 ohm green and blue"),
-        ("J5", "5V (through D3), GND, TX2 (GPIO 17), RX2 (GPIO 16)", "Pico VSYS, GND, GP1 (RX), GP0 (TX) on the panel",
+        ("J5", "5V (through D3), GND, TX2 (GPIO 17), RX2 (GPIO 16)", "Pico VSYS, GND, GP9 (RX), GP8 (TX) on the panel",
          "4-core 24 AWG, 0.15-0.3 m", "TX goes to the Pico RX; RX comes from the Pico TX"),
         ("J6", "SD: CS 27, SCK 14, MOSI 13, MISO 26, VCC (5 V), GND", "micro-SD module (female sockets on the board)", "on board",
          "card slot toward the left wall; service hatch"),

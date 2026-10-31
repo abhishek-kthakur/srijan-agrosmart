@@ -15,7 +15,7 @@ buzzer; those are a separate vote in `NODE_B_INDICATORS_PLAN.md`). Pin map, modu
 | DS3231 + EEPROM | I2C-0, 0x68 / 0x57 | 3.3 V (coin cell fitted) | SDA 21, SCL 22 |
 | PCA9685 | I2C-1, 0x40 | VCC 3.3 V, V+ 5 V | SDA 33, SCL 32 |
 | SEN0575 rain gauge interface board | I2C-1, 0x1D | 3.3 V | SDA 33, SCL 32 |
-| Pi Pico 2W + TFT display | UART2 | 5 V on VSYS | TX 17 to Pico GP1, RX 16 from Pico GP0 |
+| Pi Pico 2W + 3.5" TFT display | UART2 | 5 V on VSYS (display 5V from the rail) | TX 17 to Pico GP9, RX 16 from Pico GP8 |
 | 5 single-colour LEDs (green, red, blue, white, yellow) + 5 resistors; see `HARDWARE_WIRING.md` section 4 | PCA9685 channels 0 to 4 (sink drive) | anodes via resistors from the 5 V rail | - |
 
 Spare ESP32 pins kept free for later: GPIO 25, 36, 39.
@@ -145,7 +145,7 @@ end of the board). Optional: a small green LED with 1 kohm on the 5 V rail as a 
 | J2 | I2C-0 remote sensor: 3V3, GND, SDA (GPIO 21), SCL (GPIO 22) | remote BMP280 board (or fitted inside) |
 | J3 | I2C-1 rain gauge: 3V3, GND, SDA (GPIO 33), SCL (GPIO 32) | rain-gauge interface board (inside); bucket cable to that board through a gland |
 | J4 | LED harness: PCA9685 channels 0 to 4 (five wires) + one 5 V wire | LED sub-board behind the panel |
-| J5 | HMI link: 5 V, GND, ESP32 TX (GPIO 17) to Pico GP1, ESP32 RX (GPIO 16) from Pico GP0 | Pico + TFT on the panel |
+| J5 | HMI link: 5 V, GND, ESP32 TX (GPIO 17) to Pico GP9, ESP32 RX (GPIO 16) from Pico GP8 | Pico + TFT on the panel |
 | J6 | SD module (sockets): 5 V, GND, MISO 26, MOSI 13, SCK 14, CS 27 | SD module |
 | J7 | LoRa module (sockets): 3.3 V, GND, NSS 5, MOSI 23, MISO 19, SCK 18, RST 4, DIO0 35 | Ra-02 |
 | J8 | DS3231 module (sockets): 3V3, GND, SDA 21, SCL 22 | RTC module |
