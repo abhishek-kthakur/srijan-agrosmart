@@ -42,7 +42,7 @@
 // RS-485 Modbus
 #define SENSOR_MODBUS_ADDR 0x01
 #define RS485_BAUD         4800
-#define MODBUS_TIMEOUT_MS  500
+#define MODBUS_TIMEOUT_MS  1000  // quiet-line timeout: restarts on every received byte
 
 // GPS (NEO-6M / NEO-M8N default is 9600 baud, 1 Hz NMEA)
 #define GPS_BAUD            9600

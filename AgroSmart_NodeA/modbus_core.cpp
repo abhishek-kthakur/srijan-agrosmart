@@ -6,20 +6,19 @@
 #include "soil_stale.h"
 
 // ═══════════════════════════════════════════════════════════════════════════
-// RS-485 / Modbus RTU
+// RS-485 / Modbus RTU — ZTS-3002-TR-ECTHNPKPH-N01 soil probe
+//
+// The request / reply handling follows the bench-proven sketch that first read this probe on
+// this hardware (MAX485 module, RO->GPIO16, DI->GPIO17, RE+DE->GPIO4, 4800 8N1, address 1):
+//   * driver on, 1 ms settle, send, flush, 4 ms (two characters at 4800 baud) so the last
+//     CRC byte has fully left the line, then driver off;
+//   * collect bytes until the line has been quiet for MODBUS_TIMEOUT_MS (the timer restarts on
+//     every byte), stopping early as soon as a complete valid frame is in;
+//   * search the bytes for the frame instead of assuming it starts at byte 0: switching the
+//     MAX485 back to listening produces a stray 0x00 ahead of the reply ("00 01 03 0E ... 00"),
+//     and a module that echoes the request shows "01 03 00 00 ...", whose byte count (0) never
+//     matches the 14 data bytes expected, so the echo is skipped.
 // ═══════════════════════════════════════════════════════════════════════════
-
-static inline void rs485Tx()
-{
-    digitalWrite(RE_DE_PIN, HIGH);
-    delayMicroseconds(100);
-}
-static inline void rs485Rx()
-{
-    Serial2.flush();
-    delayMicroseconds(100);
-    digitalWrite(RE_DE_PIN, LOW);
-}
 
 static SoilStaleState g_soilStale;
 
@@ -27,9 +26,35 @@ void initModbus()
 {
     soilStaleInit(&g_soilStale);
     pinMode(RE_DE_PIN, OUTPUT);
-    rs485Rx();
+    digitalWrite(RE_DE_PIN, LOW);  // start listening
     Serial2.begin(RS485_BAUD, SERIAL_8N1, RX2_PIN, TX2_PIN);
     Serial.printf("[INIT]  RS-485 UART2  RX=%d TX=%d DE=%d  baud=%d\n", RX2_PIN, TX2_PIN, RE_DE_PIN, RS485_BAUD);
+}
+
+// Send one Modbus request with the RS-485 line turnaround described above.
+static void sendRequest(const uint8_t *req, uint8_t len)
+{
+    while (Serial2.available()) Serial2.read();  // drop noise left on the line
+
+    digitalWrite(RE_DE_PIN, HIGH);  // driver on (transmit)
+    delay(1);
+    Serial2.write(req, len);
+    Serial2.flush();  // wait for the UART FIFO to empty
+    delay(4);         // let the last character finish shifting out
+    digitalWrite(RE_DE_PIN, LOW);  // receiver on (listen)
+}
+
+// Looks for [addr][0x03][count*2][data][CRC lo][CRC hi] anywhere in buf.
+static const uint8_t *findFrame(const uint8_t *buf, uint8_t n, uint8_t addr, uint8_t count)
+{
+    const uint8_t frameLen = 5 + count * 2;
+    for (int s = 0; s + frameLen <= n; s++) {
+        const uint8_t *f = &buf[s];
+        if (f[0] != addr || f[1] != 0x03 || f[2] != count * 2) continue;  // also skips an echoed request
+        const uint16_t rxCrc = f[frameLen - 2] | ((uint16_t)f[frameLen - 1] << 8);
+        if (rxCrc == crc16Modbus(f, frameLen - 2)) return f;
+    }
+    return nullptr;
 }
 
 static bool modbusRead(uint8_t addr, uint16_t startReg, uint8_t count, uint16_t *out)
@@ -45,29 +70,34 @@ static bool modbusRead(uint8_t addr, uint16_t startReg, uint8_t count, uint16_t 
     req[6]          = reqCrc & 0xFF;
     req[7]          = (reqCrc >> 8) & 0xFF;
 
-    while (Serial2.available()) Serial2.read();
+    sendRequest(req, sizeof(req));
 
-    rs485Tx();
-    Serial2.write(req, 8);
-    rs485Rx();
-
-    uint8_t expectedLen = 5 + count * 2;
-    uint8_t resp[32];
-    uint8_t idx = 0;
-    uint32_t t0 = millis();
-
-    while (millis() - t0 < MODBUS_TIMEOUT_MS && idx < expectedLen) {
-        if (Serial2.available()) resp[idx++] = Serial2.read();
+    uint8_t resp[64];
+    uint8_t n             = 0;
+    const uint8_t *frame  = nullptr;
+    uint32_t lastByteMs   = millis();
+    while (millis() - lastByteMs < MODBUS_TIMEOUT_MS) {
+        if (!Serial2.available()) continue;
+        if (n < sizeof(resp)) resp[n++] = Serial2.read();
+        else Serial2.read();
+        lastByteMs = millis();  // quiet-line timeout restarts on every byte
+        frame      = findFrame(resp, n, addr, count);
+        if (frame != nullptr) break;  // complete valid reply: no need to wait for the line to go quiet
     }
 
-    if (idx < expectedLen) return false;
+    if (frame == nullptr) {
+        // Show what did arrive, so a wiring fault can be told apart from a protocol one.
+        if (n == 0) {
+            Serial.println("[SOIL]  no bytes received (sensor power, common GND, A/B, RO/DI/DE wiring)");
+        } else {
+            Serial.printf("[SOIL]  %u bytes but no valid reply:", n);
+            for (uint8_t i = 0; i < n && i < 24; i++) Serial.printf(" %02X", resp[i]);
+            Serial.println();
+        }
+        return false;
+    }
 
-    uint16_t rxCrc   = resp[idx - 2] | ((uint16_t)resp[idx - 1] << 8);
-    uint16_t calcCrc = crc16Modbus(resp, idx - 2);
-    if (rxCrc != calcCrc) return false;
-
-    for (uint8_t i = 0; i < count; i++) out[i] = ((uint16_t)resp[3 + i * 2] << 8) | resp[4 + i * 2];
-
+    for (uint8_t i = 0; i < count; i++) out[i] = ((uint16_t)frame[3 + i * 2] << 8) | frame[4 + i * 2];
     return true;
 }
 
@@ -85,9 +115,12 @@ bool readSoilSensor(MasterSensorRecord &r)
         return false;
     }
 
+    // Register map of the ZTS-3002 7-in-1 probe:
+    //   0 moisture %RH x10 | 1 temperature degC x10 (signed) | 2 EC uS/cm (unscaled)
+    //   3 pH x10 | 4 N mg/kg | 5 P mg/kg | 6 K mg/kg
     r.vwc_percent = regs[0] / 10.0f;
     r.soil_temp   = (int16_t)regs[1] / 10.0f;
-    r.ec          = regs[2] / 10.0f;
+    r.ec          = (float)regs[2];  // uS/cm, as Node B, the cloud and the display label it
     r.ph          = regs[3] / 10.0f;
     r.nitrogen    = (float)regs[4];
     r.phosphorus  = (float)regs[5];
@@ -107,7 +140,8 @@ bool readSoilSensor(MasterSensorRecord &r)
                                             r.nitrogen,    r.phosphorus, r.potassium};
     bool stale                           = soilStaleUpdate(&g_soilStale, values, SOIL_STALE_REPEATS);
 
-    Serial.printf("[SOIL]  VWC=%.1f%%  Temp=%.1fC  EC=%.2f  pH=%.1f\n", r.vwc_percent, r.soil_temp, r.ec, r.ph);
+    Serial.printf("[SOIL]  Moisture=%.1f%%  Temp=%.1fC  EC=%.0f uS/cm  pH=%.1f\n", r.vwc_percent, r.soil_temp, r.ec,
+                  r.ph);
     Serial.printf("        N=%.0f  P=%.0f  K=%.0f  mg/kg\n", r.nitrogen, r.phosphorus, r.potassium);
 
     if (stale) {
