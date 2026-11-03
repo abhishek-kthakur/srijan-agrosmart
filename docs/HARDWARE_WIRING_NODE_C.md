@@ -36,6 +36,9 @@ Free: **13, 32, 33, 36, 39** (36 and 39 are input-only).
 * **Pump current sensor (ACS712, 5 V supply).** Same 10 kohm / 15 kohm divider on GPIO 35. Measure the two
   resistors with a multimeter and put the real ratio R2/(R1+R2) into `DIVIDER_SCALE` in `config.h`.
   The zero-current level is measured at every boot with the pump confirmed off.
+  Current bench build: R1 = 9.76 kohm (OUT to GPIO 35), R2 = 11.65 kohm (GPIO 35 to GND), ratio 0.544
+  (`DIVIDER_SCALE` 0.544138); the flow divider is 3.465 + 3.562 kohm in series on top, 11.567 kohm below.
+  Bench check: the ACS712 output must rise when the pump starts; if it falls, swap the wires on IP+ / IP-.
 * **ACS712 variant.** `config.h` assumes the **30 A** module (66 mV/A). The older `nodeC_architecture.md`
   mentions the 20 A module (100 mV/A). Check the marking on your module; if it is not the 30 A one, set
   `ACS712_MV_PER_A` to 100.0 (20 A) or 185.0 (5 A) or every current reading and fault threshold will be wrong.

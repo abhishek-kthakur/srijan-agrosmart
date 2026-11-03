@@ -78,7 +78,10 @@
 // 5% tolerance resistors can land anywhere in a real range.
 // (No ADC_VREF/ADC_MAX_COUNTS constants needed — readAcsVoltsSensorDomain()
 // uses analogReadMilliVolts(), which is self-calibrated per-chip.)
-#define DIVIDER_SCALE 0.604743f  // <-- REPLACE with your measured R2/(R1+R2)
+// Bench build: R1 = 9.76k (ACS712 OUT -> GPIO35), R2 = 11.65k (GPIO35 -> GND), both measured:
+// 11.65 / (9.76 + 11.65) = 0.544138. The sensor's 2.5 V zero then sits at about 1.36 V on the pin
+// and its 5 V maximum at 2.72 V, inside the ADC range.
+#define DIVIDER_SCALE 0.544138f
 
 // ACS712-30A variant (per pins.h) — 66mV/A sensitivity. If the physical
 // module ever changes, update this to match: 185.0f=5A, 100.0f=20A, 66.0f=30A.

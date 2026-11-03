@@ -60,14 +60,17 @@ static bool lastCycleFaultFlag = false;
 static void publishFeedback(uint8_t statusFlag);
 
 // ── Relay helpers — active-LOW ──────────────────────────────────────────
+// The "pump on" LED follows the relay command; it is driven only here, so it can never disagree with it.
 static void pumpOn()
 {
     digitalWrite(PUMP_RELAY_PIN, LOW);
+    digitalWrite(LED_PUMP_PIN, HIGH);
     Serial.println("[PUMP]  ON");
 }
 static void pumpOff()
 {
     digitalWrite(PUMP_RELAY_PIN, HIGH);
+    digitalWrite(LED_PUMP_PIN, LOW);
     Serial.println("[PUMP]  OFF");
 }
 static void valveOn()
@@ -200,6 +203,9 @@ void initActuators()
     digitalWrite(PUMP_RELAY_PIN, HIGH);
     digitalWrite(VALVE_ZONE_1_PIN, HIGH);
 
+    pinMode(LED_PUMP_PIN, OUTPUT);
+    digitalWrite(LED_PUMP_PIN, LOW);
+
     pinMode(FLOW_PULSE_PIN, INPUT);
     attachInterrupt(digitalPinToInterrupt(FLOW_PULSE_PIN), onFlowPulse, FALLING);
 
@@ -215,7 +221,8 @@ void initActuators()
         delay(5);
     }
     zeroVoltsSensorDomain = sum / ZERO_CAL_SAMPLES;
-    Serial.printf("[ACTUATORS] Zero-current baseline: %.3fV (expected ~1.50V nominal — "
+    // Sensor domain (divider undone): an ACS712 on 5 V rests at VCC/2 at zero current.
+    Serial.printf("[ACTUATORS] Zero-current baseline: %.3fV at the sensor (expected ~2.50V — "
                   "if far off, check DIVIDER_SCALE and wiring before trusting readings)\n",
                   zeroVoltsSensorDomain);
     // This baseline calibration is also what keeps the ESP32's known ADC
