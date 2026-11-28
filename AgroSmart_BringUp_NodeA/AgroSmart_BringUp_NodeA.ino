@@ -137,7 +137,8 @@ static void soilTest()
     }
     Serial.println();
     if (ok > 0) {
-        Serial.println("RESULT: the sensor answers. If it is not at baud 4800 / address 1, note which line was VALID.");
+        Serial.println("RESULT: the sensor answers. If the VALID line is not baud 4800 / address 1,");
+        Serial.println("        set RS485_BAUD and SENSOR_MODBUS_ADDR in AgroSmart_NodeA/config.h to match.");
     } else if (garbled > 0) {
         Serial.println("RESULT: bytes arrive but none is a valid reply -> wrong baud for this sensor, or A/B swapped / noisy.");
         Serial.println("        Swap A and B and run 's' again.");
