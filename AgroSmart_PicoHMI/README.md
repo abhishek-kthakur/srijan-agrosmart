@@ -78,4 +78,4 @@ A value Node B has not sent (or sent as NaN, such as humidity without a humidity
 ## Tests on a PC
 
     python -I AgroSmart_PicoHMI/tests/test_hmi.py      # model, simulator, parser, screens, buttons
-    python -I tools/render_hmi_screens.py               # every screen and scene as PNG in docs/hmi/
+    python -I tools/render_hmi_screens.py               # the documented screens as PNG in docs/hmi/ (--all: every page)

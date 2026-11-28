@@ -1,7 +1,8 @@
 """
 Render the Pico HMI screens to PNG images on a PC, from simulated Node B data.
 
-    python -I tools/render_hmi_screens.py [output_dir]
+    python -I tools/render_hmi_screens.py [output_dir]          # the documented screens (docs/hmi)
+    python -I tools/render_hmi_screens.py --all [output_dir]    # every page of every scene
 
 It runs the real AgroSmart_PicoHMI code (pilink parser, hmi_model, hmi_ui) against the demo simulator
 (hmi_sim.py) and draws into an image instead of the display, one image per page and scene. The text
@@ -82,8 +83,18 @@ def render(model, sim, link, clock, page, demo=True):
     return lcd, ui
 
 
+# The screens kept in docs/hmi: one telling page per scene. Every page is still rendered and checked for
+# layout problems; --all also saves them.
+DOC_SCREENS = {
+    "0_no_link_home.png", "1_all_normal_home.png", "1_all_normal_soil.png", "2_irrigating_pump.png",
+    "3_settling_home.png", "4_rain_lock_air.png", "5_node_c_lost_pump.png", "6_faults_sys.png",
+}
+
+
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "hmi")
+    args = [a for a in sys.argv[1:] if a != "--all"]
+    save_all = "--all" in sys.argv[1:]
+    out = args[0] if args else os.path.join(ROOT, "docs", "hmi")
     os.makedirs(out, exist_ok=True)
     problems = 0
     for si, (scene, _) in enumerate(hmi_sim.PHASES):
@@ -91,7 +102,8 @@ def main():
         for page, (tab, _) in enumerate(hmi_ui.TABS):
             lcd, _ = render(model, sim, link, clock, page)
             name = "%d_%s_%s.png" % (si + 1, scene.lower().replace(" ", "_"), tab.lower())
-            lcd.img.save(os.path.join(out, name))
+            if save_all or name in DOC_SCREENS:
+                lcd.img.save(os.path.join(out, name))
             for e in lcd.errors:
                 problems += 1
                 print("%s: %s" % (name, e))
