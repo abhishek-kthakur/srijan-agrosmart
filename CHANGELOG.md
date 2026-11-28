@@ -76,9 +76,9 @@ and the project uses [Semantic Versioning](https://semver.org/). Commit messages
 - Watchdog reboot loop in the environment task; SD card moved to the HSPI bus so the farm profile loads.
 - IRRIGATE NOW needs a confirmation; implausible GPS dates are rejected as a time source.
 
-[Unreleased]: https://github.com/01AbhiThakur/srijan-agrosmart/compare/v0.5.0...HEAD
-[0.5.0]: https://github.com/01AbhiThakur/srijan-agrosmart/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/01AbhiThakur/srijan-agrosmart/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/01AbhiThakur/srijan-agrosmart/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/01AbhiThakur/srijan-agrosmart/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/01AbhiThakur/srijan-agrosmart/releases/tag/v0.1.0
+[Unreleased]: https://github.com/abhishek-kthakur/srijan-agrosmart/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/abhishek-kthakur/srijan-agrosmart/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/abhishek-kthakur/srijan-agrosmart/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/abhishek-kthakur/srijan-agrosmart/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/abhishek-kthakur/srijan-agrosmart/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/abhishek-kthakur/srijan-agrosmart/releases/tag/v0.1.0

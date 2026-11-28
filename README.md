@@ -9,8 +9,8 @@ and automated pump control **waters crops precisely**, with live farm insights *
 
 **Sense the farm → decide with an agronomic model → act precisely → prove it with measurements.**
 
-[![firmware](https://github.com/01AbhiThakur/srijan-agrosmart/actions/workflows/firmware.yml/badge.svg)](https://github.com/01AbhiThakur/srijan-agrosmart/actions/workflows/firmware.yml)
-[![host-tests](https://github.com/01AbhiThakur/srijan-agrosmart/actions/workflows/host-tests.yml/badge.svg)](https://github.com/01AbhiThakur/srijan-agrosmart/actions/workflows/host-tests.yml)
+[![firmware](https://github.com/abhishek-kthakur/srijan-agrosmart/actions/workflows/firmware.yml/badge.svg)](https://github.com/abhishek-kthakur/srijan-agrosmart/actions/workflows/firmware.yml)
+[![host-tests](https://github.com/abhishek-kthakur/srijan-agrosmart/actions/workflows/host-tests.yml/badge.svg)](https://github.com/abhishek-kthakur/srijan-agrosmart/actions/workflows/host-tests.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ![ESP32](https://img.shields.io/badge/MCU-ESP32--WROOM--32-E7352C?logo=espressif&logoColor=white)
