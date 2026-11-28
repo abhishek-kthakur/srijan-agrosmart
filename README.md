@@ -2,7 +2,7 @@
 
 # 🌱 SRIJAN · AgroSmart
 
-### An end-to-end smart agriculture system for small farms
+### An end-to-end smart agriculture system for small and large farms
 
 Field sensors track **soil health, nutrients and weather**, an on-farm gateway turns the data into **decisions**,
 and automated pump control **waters crops precisely**, with live farm insights **on-site and in the cloud**.
