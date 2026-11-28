@@ -5,13 +5,17 @@
 //   - relays: switch the pump and the valve by hand from the Serial Monitor,
 //     each switch-on ends by itself after TEST_ON_MAX_MS
 //   - sensors: ACS712 on GPIO35, flow sensor on GPIO34, INA219 battery voltage over I2C
+//   - pump current: the ACS712 zero level is measured at start-up (pump off); while the pump
+//     runs, the report shows the current in amps and points out wrong wiring
+//     (IP+/IP- swapped, or the pump wire not passing through the sensor)
 //
 // Needs the "Adafruit INA219" library (the Node C firmware uses it too).
 // Pins are the same as AgroSmart_NodeC/pins.h. Serial Monitor at 115200 baud,
 // line ending "Newline" or "No line ending". Type a letter and press Enter:
 //   p  pump ON       v  valve ON       b  both (valve first, pump 1.5 s later)
 //   x  everything OFF (any other key does the same)
-//   m  sensor report every second, on/off      i  I2C scan + battery      h  help
+//   m  sensor report every second, on/off      i  I2C scan + battery
+//   z  measure the ACS712 zero level again (pump must be off)                h  help
 // ============================================================
 
 #include <Arduino.h>
@@ -30,11 +34,15 @@ static const float DIVIDER_SCALE      = 0.544138f;  // same as AgroSmart_NodeC/c
 static const uint32_t TEST_ON_MAX_MS  = 60000;      // every manual switch-on ends by itself after this
                                                     // (60 s: long enough to fill a bucket for the flow check)
 static const uint32_t VALVE_LEAD_MS   = 1500;       // 'b': valve opens this long before the pump starts
+static const float ACS712_MV_PER_A    = 66.0f;      // 30 A module, same as AgroSmart_NodeC/config.h
+static const int ZERO_CAL_SAMPLES     = 64;         // same as AgroSmart_NodeC/config.h
 
 static volatile uint32_t g_pulses = 0;
 static bool g_pumpOn = false, g_valveOn = false, g_pumpPending = false;
 static uint32_t g_onSinceMs = 0;
 static bool g_report = false;
+static float g_zeroSensorMv = 0.0f;  // ACS712 OUT at zero current, in the sensor's scale (about 2500 mV)
+static uint8_t g_negCount = 0, g_flatCount = 0;
 
 // Battery limits, same as AgroSmart_NodeC/config.h.
 static const float BATTERY_LOW_V   = 11.2f;  // Node C reports low battery below this
@@ -46,13 +54,15 @@ static bool g_inaOk = false;
 
 static void IRAM_ATTR onFlowPulse()
 {
-    g_pulses++;
+    g_pulses = g_pulses + 1;  // single writer (this ISR); avoids the deprecated volatile ++
 }
 
 static void setPump(bool on)
 {
     digitalWrite(PUMP_RELAY_PIN, on ? LOW : HIGH);
-    g_pumpOn = on;
+    g_pumpOn    = on;
+    g_negCount  = 0;
+    g_flatCount = 0;
     Serial.println(on ? "[PUMP]  ON  (relay 1 should click, relay LED on)" : "[PUMP]  OFF");
 }
 
@@ -141,13 +151,50 @@ static const char *acsVerdict(uint32_t mv)
     return "TOO LOW: check both divider resistors and the 5V line";
 }
 
+// ACS712 OUT in mV, undoing the divider (the pin sees OUT x DIVIDER_SCALE).
+static float readSensorMv()
+{
+    return averageMilliVolts(ACS712_PIN) / DIVIDER_SCALE;
+}
+
+static void measureZero()
+{
+    if (g_pumpOn) {
+        Serial.println("Switch the pump off (x) before measuring the zero level.");
+        return;
+    }
+    delay(300);  // let the motor stop and the sensor settle
+    float sum = 0.0f;
+    for (int i = 0; i < ZERO_CAL_SAMPLES; i++) {
+        sum += readSensorMv();
+        delay(5);
+    }
+    g_zeroSensorMv        = sum / ZERO_CAL_SAMPLES;
+    const uint32_t pinMv  = (uint32_t)(g_zeroSensorMv * DIVIDER_SCALE);
+    Serial.printf("ACS712 zero level: sensor OUT %.0f mV (pin 35 %lu mV)  %s\n", g_zeroSensorMv,
+                  (unsigned long)pinMv, acsVerdict(pinMv));
+}
+
+// Pump current against the zero level. After the 1 s start-up surge it points out wrong wiring.
+static void printPumpCurrent()
+{
+    const float deltaMv = readSensorMv() - g_zeroSensorMv;
+    Serial.printf("PUMP   current %5.2f A (%+5.0f mV from zero)\n", deltaMv / ACS712_MV_PER_A, deltaMv);
+    if (millis() - g_onSinceMs < 1000) return;
+    g_negCount  = (deltaMv < -40.0f) ? g_negCount + 1 : 0;
+    g_flatCount = (deltaMv > -40.0f && deltaMv < 40.0f) ? g_flatCount + 1 : 0;
+    if (g_negCount == 3) Serial.println("  >> Current reads NEGATIVE: swap the two thick wires on IP+ and IP-.");
+    if (g_flatCount == 3) Serial.println("  >> No current seen: is the pump running? Does its wire pass through IP+/IP-?");
+}
+
 static void printHelp()
 {
     Serial.println("Commands (type the letter, press Enter):");
     Serial.println("  p = pump ON      v = valve ON      b = both (valve, then pump 1.5 s later)");
     Serial.printf("  x = everything OFF (any other key too). Every ON ends by itself after %lu s.\n",
                   (unsigned long)(TEST_ON_MAX_MS / 1000));
-    Serial.println("  m = sensor report every second on/off   i = I2C scan + battery   h = this help\n");
+    Serial.println("  m = sensor report every second on/off   i = I2C scan + battery");
+    Serial.println("  z = ACS712 zero level again (pump off)  h = this help\n");
 }
 
 static void handleKey(char c)
@@ -179,6 +226,7 @@ static void handleKey(char c)
             scanI2c();
             printBattery();
             break;
+        case 'z': measureZero(); break;
         case 'h': printHelp(); break;
         default:
             Serial.println("[STOP]  everything OFF");
@@ -210,6 +258,7 @@ void setup()
     Wire.setTimeOut(50);
     scanI2c();
     printBattery();
+    measureZero();
     Serial.println();
 
     printHelp();
@@ -248,6 +297,7 @@ void loop()
             Serial.printf("ACS712 pin35=%4lu mV (sensor OUT about %.2f V) %s\n", (unsigned long)acsMv,
                           acsMv / 1000.0f / DIVIDER_SCALE, g_pumpOn ? "(pump ON: higher than zero is expected)"
                                                                     : acsVerdict(acsMv));
+            if (g_pumpOn) printPumpCurrent();
             Serial.printf("FLOW   pin34 %4lu..%4lu mV, %lu pulses in the last second\n", (unsigned long)minFlowMv,
                           (unsigned long)maxFlowMv, (unsigned long)pulses);
             printBattery();
