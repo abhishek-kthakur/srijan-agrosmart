@@ -131,6 +131,8 @@ static void logBootReport(bool sdMounted, bool profileFromSD)
     LOG_INFO("BOOT", "================ NODE B BOOT REPORT ================");
 #ifdef DEVELOPMENT_MODE
     const char *mode = "BENCH (simulated Node A and Node C, no radio)";
+#elif defined(SIMULATED_NODE_A)
+    const char *mode = "PRODUCTION + SIMULATED NODE A (real radio and Node C)";
 #else
     const char *mode = "PRODUCTION";
 #endif

@@ -20,4 +20,7 @@ bool loraCommandPathReady();
 // True once the LoRa transceiver has answered and been configured (false while it is still being retried).
 bool loraRadioOnline();
 
+// Handle an operator command byte (PILINK_CMD_*) exactly as if it came from the Pi Pico display.
+void piLinkInjectCommand(uint8_t cmd);
+
 #endif

@@ -28,6 +28,7 @@ FLASH_MAX = 1310720          # default 'huge-less' app partition of the generic 
 
 SRIJAN_ON = "compiler.cpp.extra_flags=-DSRIJAN_ENABLED=1"
 BENCH_ON = "compiler.cpp.extra_flags=-DDEVELOPMENT_MODE"   # Node B simulation: fake Node A and Node C
+SIMA_ON = "compiler.cpp.extra_flags=-DSIMULATED_NODE_A"    # Node B with a fake Node A only: real radio + Node C
 
 VARIANTS = [
     # (name, sketch folder, extra --build-property or None)
@@ -36,6 +37,7 @@ VARIANTS = [
     ("NodeB-plain", "AgroSmart_NodeB", None),
     ("NodeB-SRIJAN", "AgroSmart_NodeB", SRIJAN_ON),
     ("NodeB-BENCH", "AgroSmart_NodeB", BENCH_ON),
+    ("NodeB-SIMA", "AgroSmart_NodeB", SIMA_ON),
     ("NodeC-plain", "AgroSmart_NodeC", None),
     ("NodeC-SRIJAN", "AgroSmart_NodeC", SRIJAN_ON),
     ("BringUp-NodeB", "AgroSmart_BringUp_NodeB", None),

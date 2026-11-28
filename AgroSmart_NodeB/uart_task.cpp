@@ -113,6 +113,13 @@ static void handlePiLinkCommand(uint8_t cmd)
     }
 }
 
+// Same handling as a byte from the Pi Pico. Used by the SIMULATED_NODE_A test mode so the
+// operator commands can be given from Node B's Serial Monitor when no display is attached.
+void piLinkInjectCommand(uint8_t cmd)
+{
+    handlePiLinkCommand(cmd);
+}
+
 // ─────────────────────────────────────────────────────────────
 // FreeRTOS Task
 // ─────────────────────────────────────────────────────────────

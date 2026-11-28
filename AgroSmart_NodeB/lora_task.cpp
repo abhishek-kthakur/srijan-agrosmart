@@ -44,6 +44,9 @@
 #include "logger.h"
 #include "ack_tracker.h"
 #include <srijan_challenge.h>
+#ifdef SIMULATED_NODE_A
+#include "uart_protocol.h"  // PILINK_CMD_* for the Serial Monitor test commands
+#endif
 
 #if SRIJAN_ENABLED
 #include <srijan_esp32.h>
@@ -609,6 +612,92 @@ static void resendCommand(void)
 #endif
 }
 
+#ifdef SIMULATED_NODE_A
+// ─────────────────────────────────────────────────────────────────────────────
+// Simulated Node A (config.h SIMULATED_NODE_A) — Node B <-> Node C testing without Node A.
+// Builds the record the real Node A would send and hands it to processSensorRecord(), the same
+// path a received radio packet takes: Node B's own weather readings and health bits are added,
+// Node A is marked as seen, and the decision engine handles it exactly like a real reading.
+// ─────────────────────────────────────────────────────────────────────────────
+static void simulatedNodeASend(float vwc)
+{
+    static uint32_t seq       = 0;
+    static uint32_t bootToken = esp_random();
+    MasterSensorRecord r;
+    memset(&r, 0, sizeof(r));
+    seq++;
+    snprintf(r.record_id, sizeof(r.record_id), "SIMA_%08lX_%04lX", (unsigned long)bootToken, (unsigned long)seq);
+    r.boot_time_ms    = millis();
+    r.record_sequence = seq;
+    r.timestamp_valid = 0;  // no GPS time: Node B stamps it from its RTC, as for a real Node A without a fix
+    r.vwc_percent     = vwc;
+    r.soil_temp       = 24.0f;
+    r.ec              = 1.2f;
+    r.ph              = 6.8f;
+    r.nitrogen        = 45.0f;
+    r.phosphorus      = 30.0f;
+    r.potassium       = 180.0f;
+    r.gps_valid       = 0;
+    r.humidity        = NAN;  // Node A has no humidity sensor
+    r.health_flag     = HEALTH_OK;
+    LOG_INFO("SIMA", "Simulated Node A reading #%lu: VWC=%.1f%%", (unsigned long)seq, vwc);
+    processSensorRecord(r);
+}
+
+// Called from the LoRa task loop: sends a reading every SIM_NODE_A_INTERVAL_MS and reads
+// "vwc <percent>" / "send" lines typed into the Serial Monitor.
+static void simulatedNodeATick(void)
+{
+    static bool started     = false;
+    static uint32_t lastMs  = 0;
+    static float vwc        = SIM_NODE_A_VWC;
+    static char line[24];
+    static uint8_t len      = 0;
+    const uint32_t now      = millis();
+    bool sendNow            = false;
+
+    if (!started) {
+        started = true;
+        lastMs  = now - SIM_NODE_A_INTERVAL_MS + SIM_NODE_A_FIRST_MS;
+        LOG_WARN("SIMA", "SIMULATED NODE A active: soil VWC=%.1f%%, a reading every %lu s, first in %lu s.", vwc,
+                 (unsigned long)(SIM_NODE_A_INTERVAL_MS / 1000), (unsigned long)(SIM_NODE_A_FIRST_MS / 1000));
+        LOG_WARN("SIMA", "Type + Enter: 'vwc 30' soil moisture | 'send' reading now | 'stop' emergency stop | "
+                         "'irrigate' irrigate now");
+    }
+
+    while (Serial.available()) {
+        const char c = (char)Serial.read();
+        if (c == '\r') continue;
+        if (c != '\n' && len < sizeof(line) - 1) {
+            line[len++] = c;
+            continue;
+        }
+        line[len] = '\0';
+        len       = 0;
+        float v   = 0.0f;
+        if (sscanf(line, "vwc %f", &v) == 1 && v >= 0.0f && v <= 100.0f) {
+            vwc = v;
+            LOG_INFO("SIMA", "Simulated soil moisture set to %.1f%% (used from the next reading)", vwc);
+        } else if (strcmp(line, "send") == 0) {
+            sendNow = true;
+        } else if (strcmp(line, "stop") == 0) {
+            LOG_WARN("SIMA", "Serial 'stop': EMERGENCY STOP, same as the display's STOP button");
+            piLinkInjectCommand(PILINK_CMD_EMERGENCY_STOP);
+        } else if (strcmp(line, "irrigate") == 0) {
+            LOG_WARN("SIMA", "Serial 'irrigate': IRRIGATE NOW, same as the display's button");
+            piLinkInjectCommand(PILINK_CMD_IRRIGATE_NOW);
+        } else if (line[0] != '\0') {
+            LOG_WARN("SIMA", "Unknown input '%s': use 'vwc <0-100>', 'send', 'stop' or 'irrigate'", line);
+        }
+    }
+
+    if (sendNow || now - lastMs >= SIM_NODE_A_INTERVAL_MS) {
+        lastMs = now;
+        simulatedNodeASend(vwc);
+    }
+}
+#endif  // SIMULATED_NODE_A
+
 // ─────────────────────────────────────────────────────────────────────────────
 // vLoraTask
 // ─────────────────────────────────────────────────────────────────────────────
@@ -768,6 +857,10 @@ void vLoraTask(void *pvParameters)
         } else {
             unlockSPI();
         }
+
+#ifdef SIMULATED_NODE_A
+        simulatedNodeATick();
+#endif
 
         vTaskDelay(pdMS_TO_TICKS(50));
     }

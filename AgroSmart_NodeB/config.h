@@ -13,6 +13,20 @@
 // ⚠️ UNCOMMENT THE LINE BELOW FOR BENCH/LAB TESTING ⚠️
 //#define DEVELOPMENT_MODE
 
+// Node B <-> Node C test without Node A. Node B runs exactly as in production (real radio, real
+// Node C, real BMP280 / rain gauge / SD / HMI) but makes up the Node A soil reading every
+// SIM_NODE_A_INTERVAL_MS, so the decision engine sends real LoRa commands to the real Node C.
+// In Node B's Serial Monitor (+ Enter): "vwc 30" sets the simulated soil moisture, "send" delivers a
+// reading at once, "stop" / "irrigate" act like the display's STOP / IRRIGATE NOW buttons.
+// Comment out again before deployment.
+//#define SIMULATED_NODE_A
+#if defined(SIMULATED_NODE_A) && defined(DEVELOPMENT_MODE)
+#error "SIMULATED_NODE_A needs the real radio and Node C: leave DEVELOPMENT_MODE commented out"
+#endif
+#define SIM_NODE_A_INTERVAL_MS 60000UL  // same cadence as the real Node A
+#define SIM_NODE_A_FIRST_MS    15000UL  // first reading this long after the radio is up
+#define SIM_NODE_A_VWC         12.5f    // starting soil moisture: dry, so the first decision irrigates
+
 // ==========================================
 // System Timings & Limits
 // ==========================================
