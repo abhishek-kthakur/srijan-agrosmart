@@ -347,5 +347,5 @@ timeline
 | Field trial | ⏳ next |
 
 <div align="center">
-<sub>Built for small farms that cannot afford to waste water, power, or a harvest.</sub>
+<sub>Built for small and large farms that cannot afford to waste water, power, or a harvest.</sub>
 </div>
