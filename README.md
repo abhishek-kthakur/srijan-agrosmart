@@ -49,16 +49,16 @@ and automated pump control **waters crops precisely**, with live farm insights *
 ## 🧭 System architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph FIELD["🌾 Field"]
-        direction TB
+        direction LR
         A["<b>Node A</b><br/>Field sensor<br/><i>ESP32</i>"]
         P1(["7-in-1 soil probe<br/>moisture · temp · EC · pH · N·P·K"]) -- RS-485 / Modbus --> A
         G1(["GPS"]) -- UART --> A
     end
 
     subgraph GW["🧠 Gateway"]
-        direction TB
+        direction LR
         B["<b>Node B</b><br/>Decision engine<br/><i>ESP32 · FreeRTOS</i>"]
         E1(["BMP280 · rain gauge<br/>DS3231 RTC"]) -- I²C --> B
         B -- SPI --> SD[("SD card<br/>audit trail")]
@@ -67,7 +67,7 @@ flowchart LR
     end
 
     subgraph PUMP["💧 Pump house"]
-        direction TB
+        direction LR
         C["<b>Node C</b><br/>Actuator<br/><i>ESP32</i>"]
         C --> R["Relays → pump + valve"]
         F(["Flow meter"]) --> C
@@ -180,7 +180,7 @@ Example with the default profile (FC 32 %, WP 14 %, MAD 50 %, root 0.4 m): TAW =
 
 ```mermaid
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> IDLE: boot · both relays forced OFF<br/>before the pins become outputs
     IDLE --> VALVE_OPENING: valid command<br/>(token fresh, volume and runtime clamped)
     VALVE_OPENING --> PUMP_RUNNING: 1.5 s · line pre-charged
