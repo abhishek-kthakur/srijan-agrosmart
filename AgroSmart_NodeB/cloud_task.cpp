@@ -143,6 +143,49 @@ static bool leavesQueue(CloudVerdict v)
 // ─────────────────────────────────────────────────────────────────────────────
 // vCloudTask
 // ─────────────────────────────────────────────────────────────────────────────
+// Why a connection attempt failed, in words an operator can act on.
+static const char *wifiFailReason(wl_status_t s)
+{
+    switch (s) {
+        case WL_NO_SSID_AVAIL: return "network not found (hotspot off, 5 GHz only, or the name differs)";
+        case WL_CONNECT_FAILED: return "network found but refused the connection (wrong password, or WPA3-only)";
+        case WL_CONNECTION_LOST: return "connection lost";
+        default: return "no answer from the network yet";
+    }
+}
+
+// After a failed boot connection: list what the radio can see, so a wrong name or a 5 GHz-only
+// hotspot shows up on the serial monitor at once. The ESP32 only sees 2.4 GHz networks.
+static void logVisibleNetworks(void)
+{
+    // A scan can not run while the station is still trying to join a network (it returns
+    // WIFI_SCAN_FAILED), so stop that attempt first; ensureWiFi() starts a fresh one afterwards.
+    WiFi.disconnect();
+    vTaskDelay(pdMS_TO_TICKS(200));
+    const int n = WiFi.scanNetworks();
+    if (n < 0) {
+        LOG_WARN("CLOUD", "WiFi scan could not run (code %d).", n);
+        return;
+    }
+    if (n == 0) {
+        LOG_WARN("CLOUD", "WiFi scan: no 2.4 GHz network visible at all (antenna / module problem, or none in range).");
+        return;
+    }
+    bool found = false;
+    LOG_INFO("CLOUD", "WiFi scan: %d network(s) visible (looking for \"%s\"):", n, WIFI_SSID);
+    for (int i = 0; i < n && i < 12; i++) {
+        const bool match = (WiFi.SSID(i) == WIFI_SSID);
+        found            = found || match;
+        LOG_INFO("CLOUD", "  \"%s\"  %d dBm%s", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), match ? "  <- this one" : "");
+    }
+    if (!found) {
+        LOG_WARN("CLOUD", "\"%s\" is not among them: check the exact name (case, spaces) and that the hotspot is on 2.4 GHz.",
+                 WIFI_SSID);
+    }
+    WiFi.scanDelete();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 void vCloudTask(void *pvParameters)
 {
     (void)pvParameters;
@@ -161,7 +204,8 @@ void vCloudTask(void *pvParameters)
     if (WiFi.status() == WL_CONNECTED) {
         LOG_INFO("CLOUD", "WiFi connected. IP: %s", WiFi.localIP().toString().c_str());
     } else {
-        LOG_ERROR("CLOUD", "WiFi failed at boot - will retry in loop.");
+        LOG_ERROR("CLOUD", "WiFi failed at boot (%s) - will retry in loop.", wifiFailReason(WiFi.status()));
+        logVisibleNetworks();
     }
 
     uint8_t payloadFkRetries  = 0;
@@ -292,8 +336,8 @@ static bool ensureWiFi(void)
     g_wifiFailures++;
     // First failure, then about once a minute: a network that is simply absent must not bury other messages.
     if (g_wifiFailures == 1 || g_wifiFailures % WIFI_FAIL_LOG_EVERY == 0) {
-        LOG_ERROR("CLOUD", "WiFi still down (%lu failed attempts). Check the SSID and password in secrets.h.",
-                  (unsigned long)g_wifiFailures);
+        LOG_ERROR("CLOUD", "WiFi still down (%lu failed attempts): %s. Network \"%s\" in secrets.h.",
+                  (unsigned long)g_wifiFailures, wifiFailReason(WiFi.status()), WIFI_SSID);
     }
     return false;
 }
