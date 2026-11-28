@@ -22,8 +22,8 @@ PITCH = 2.54
 BOARD_T = 1.6                  # perfboard thickness
 STANDOFF = 8.0
 K = 1.75                       # scale of the board views (1.75 : 1)
-DATE = "2026-10-20"
-REV = "R1 draft"
+DATE = "2026-11-28"
+REV = "R2: five-LED harness"
 
 # ───────────────────────────────────────── data model ─────────────────────────────────────────
 # name: (x, y, w, h, height above the board, fill, label, migration step)
@@ -39,7 +39,7 @@ MOD = {
     "J1":    (88, 136, 10.2, 8, 10.0, "#eeeeee", "J1 BATT", 1),
     "J2":    (32, 64, 5.75, 10.2, 6.0, "#eeeeee", "J2 BMP", 3),
     "J3":    (32, 80, 5.75, 10.2, 6.0, "#eeeeee", "J3 RAIN", 4),
-    "J4":    (6, 46, 16.5, 7.1, 8.5, "#eeeeee", "J4 RGB", 4),
+    "J4":    (6, 46, 16.5, 3.4, 8.5, "#eeeeee", "J4 LEDs", 4),
     "J5":    (24, 46, 10.16, 5.75, 6.0, "#eeeeee", "J5 HMI", 7),
     "J10":   (54, 96, 12.7, 2.54, 8.5, "#f5f5f5", "J10 spare", 0),
     "D1":    (52, 140, 9.5, 5.3, 6.0, "#e0e0e0", "D1", 1),
@@ -60,7 +60,7 @@ TP = {"TP1": (64, 147.0), "TP2": (54.0, 112.0), "TP3": (96.8, 113.0), "TP4": (3.
 NETCOL = {
     "GND": "#212121", "V12": "#8b0000", "V5": "#d32f2f", "V33": "#ef6c00",
     "VSPI": "#1565c0", "HSPI": "#2e7d32", "I2C0": "#b38600", "I2C1": "#7b1fa2",
-    "UART": "#6d4c41", "RGB": "#757575", "DIO": "#00838f",
+    "UART": "#6d4c41", "LED": "#757575", "DIO": "#00838f",
 }
 NETGROUP = {
     "GND": "GND", "V12A": "V12", "V12B": "V12", "V12C": "V12", "V5": "V5", "V5VIN": "V5", "V5VSYS": "V5",
@@ -69,7 +69,7 @@ NETGROUP = {
     "SD_CS": "HSPI", "SD_SCK": "HSPI", "SD_MOSI": "HSPI", "SD_MISO": "HSPI",
 }
 for _k in range(9):
-    NETGROUP["CH%d" % _k] = "RGB"
+    NETGROUP["CH%d" % _k] = "LED"
 
 PADS = {}            # name -> (x, y, net, label)
 
@@ -105,14 +105,13 @@ for j, (n, net) in enumerate([("GND", "GND"), ("OE", "GND"), ("SCL", "SCL1"), ("
     pad("P." + n, 8.0, 9.0 + PITCH * j, net, n)
 PWM_Y = 29.0
 for k in range(16):
-    pad("P.CH%d" % k, 21.27 + PITCH * k, PWM_Y, "CH%d" % k if k < 9 else None, str(k))
+    pad("P.CH%d" % k, 21.27 + PITCH * k, PWM_Y, "CH%d" % k if k < 5 else None, str(k))
 
-# J4 RGB harness 2 x 6
-J4A, J4B = 47.27, 51.5
-for c in range(6):
+# J4 LED harness 1 x 6: channels 0-4 (the PCA9685 sinks each LED's current) + the LEDs' 5 V supply
+J4A = 47.27
+for c in range(5):
     pad("J4.%d" % c, 7.27 + PITCH * c, J4A, "CH%d" % c, "CH%d" % c)
-for c, n in enumerate(["CH6", "CH7", "CH8", "GND", "GND", "GND"]):
-    pad("J4.%d" % (6 + c), 8.54 + PITCH * c, J4B, n, n)
+pad("J4.5", 7.27 + PITCH * 5, J4A, "V5", "5V")
 # J5 HMI
 J5Y = 48.875
 for c, (n, net) in enumerate([("5V", "V5VSYS"), ("GND", "GND"), ("TX", "TXD"), ("RX", "RXD")]):
@@ -221,12 +220,12 @@ W("SD_CS", "E.B27", (72.86, 100.0), "S.CS")
 W("SD_SCK", "E.B14", (75.4, 102.54), "S.SCK")
 W("SD_MOSI", "E.B13", (80.48, 105.08), "S.MOSI")
 W("SD_MISO", "E.B26", (70.32, 107.62), "S.MISO")
-# --- RGB channels: PCA9685 PWM row to J4
-RGB_LANES = [34.0 + 1.0 * k for k in range(9)]
-RGB_TARGET = ["J4.%d" % i for i in range(9)]
-for k in range(9):
-    W("CH%d" % k, "P.CH%d" % k, (P("P.CH%d" % k)[0], RGB_LANES[k]), (P(RGB_TARGET[k])[0], RGB_LANES[k]),
-      RGB_TARGET[k])
+# --- LED channels: PCA9685 PWM row to J4
+LED_LANES = [34.0 + 1.0 * k for k in range(5)]
+LED_TARGET = ["J4.%d" % i for i in range(5)]
+for k in range(5):
+    W("CH%d" % k, "P.CH%d" % k, (P("P.CH%d" % k)[0], LED_LANES[k]), (P(LED_TARGET[k])[0], LED_LANES[k]),
+      LED_TARGET[k])
 # --- 3.3 V distribution (option P2): U2 output -> east -> north -> west
 W("V33", "U2.OUTP", (T33X, 109.0), (T33X, T33Y), (5.4, T33Y), (5.4, 19.16), "P.VCC")
 W("V33", (78.04, T33Y), "L.3V3", branch=True)
@@ -244,6 +243,8 @@ W("V5VIN", "D2.K", (89.35, 92.0), (85.56, 92.0), "E.BVIN")
 W("V5VIN", (89.35, 92.0), (94.5, 92.0), "C2.P", branch=True)
 W("V5", (51.0, 114.5), (42.8, 114.5), (42.8, 80.0), "D3.A", branch=True)
 W("V5VSYS", "D3.K", (42.8, 45.0), (25.27, 45.0), "J5.5V")
+# LED supply straight from the 5 V rail (before D3, so the Pico's USB can never feed the LEDs)
+W("V5", "D3.A", (P("J4.5")[0], 80.0), "J4.5", branch=True)
 # --- 12 V protected chain
 W("V12A", "J1.P", (90.3, 141.0), "F1.A")
 W("V12B", "F1.B", (63.5, 142.65), "D1.A")
@@ -265,10 +266,7 @@ W("GND", "L.GND", (75.5, 12.0), (GR, 12.0), branch=True)
 W("GND", "C3.N", (73.5, LORA_Y), "L.GND", branch=True)
 gnd("E.TGND", (83.02, 60.5), side="R")
 W("GND", "E.BGND", (83.02, 89.5), (GR, 89.5), branch=True)
-W("GND", "J4.11", (21.24, 53.2), (GL, 53.2), branch=True)
-W("GND", "J4.10", (18.7, 53.2), branch=True)
-W("GND", "J4.9", (16.16, 53.2), branch=True)
-W("GND", "J5.GND", (27.81, 53.2), (21.24, 53.2), branch=True)
+W("GND", "J5.GND", (27.81, 53.2), (GL, 53.2), branch=True)
 gnd("R.GND")
 gnd("J2.GND")
 gnd("J3.GND")
@@ -512,7 +510,7 @@ def draw_pads(v, with_labels=True, solder=False, only_used=False):
 
 def module_labels(v, step_colors=None):
     L = {
-        "PCA": (37.0, 15.0, "PCA9685", "I2C-1 0x40, channels 0-8 = RGB"),
+        "PCA": (37.0, 15.0, "PCA9685", "I2C-1 0x40, channels 0-4 = status LEDs"),
         "LORA": (85.0, 12.5, "Ra-02 LoRa", "VSPI, 3.3 V only"),
         "ESP": (70.0, 76.0, "ESP32 DevKit (30-pin)", "USB micro at the right edge  ->"),
         "RTC": (17.0, 78.0, "DS3231 + EEPROM", "I2C-0 0x68 / 0x57"),
@@ -523,7 +521,7 @@ def module_labels(v, step_colors=None):
         "J1": (93.1, 134.3, "J1 BATT", ""),
         "J2": (35.0, 62.5, "J2 BMP280", ""),
         "J3": (35.0, 78.5, "J3 RAIN", ""),
-        "J4": (6.0, 44.5, "J4 RGB harness", ""),
+        "J4": (6.0, 44.5, "J4 LED harness", ""),
         "J5": (24.0, 44.5, "J5 HMI", ""),
         "J10": (54.0, 94.5, "J10 spare", ""),
         "D1": (56.7, 139.0, "D1", ""),
@@ -587,7 +585,7 @@ def legend_nets(sh, x, y, title="Wire colours (nets)"):
              ("V5", "5 V rail"), ("V33", "3.3 V peripheral rail (option P2)"), ("VSPI", "VSPI to LoRa"),
              ("DIO", "LoRa DIO0 (GPIO 35)"), ("HSPI", "HSPI to SD card"), ("I2C0", "I2C-0 (GPIO 21, 22)"),
              ("I2C1", "I2C-1 (GPIO 33, 32)"), ("UART", "UART2 to the Pico (GPIO 17, 16)"),
-             ("RGB", "PCA9685 channels 0-8 to the RGB harness")]
+             ("LED", "PCA9685 channels 0-4 to the LED harness")]
     for i, (k, t) in enumerate(items):
         yy = y + 6 + i * 5.2
         sh.line(x, yy - 1, x + 12, yy - 1, stroke=NETCOL[k], sw=1.0 if k in ("GND", "V12", "V5", "V33") else 0.6)
@@ -644,7 +642,7 @@ def sheet_top():
         "J10 is a spare header: GPIO 36, 39, 25, 3V3, GND (not wired).",
         "Pin positions of the ESP32 follow the common 30-pin DOIT DevKit; check yours against its silkscreen.",
         "The Pico and the TFT are NOT on this board: they sit on the panel and connect through J5.",
-        "The RGB LEDs and their resistors are on a small sub-board at the panel, fed through J4.",
+        "The five status LEDs and their resistors are on a small sub-board at the panel, fed through J4.",
     ]
     for i, t in enumerate(notes):
         sh.text(lx, 31 + i * 6.2, "%d. %s" % (i + 1, t), size=2.4)
@@ -845,7 +843,7 @@ def sheet_enclosure():
     for i, xx in enumerate((38, 63, 88)):
         sh.circle(ox + (WALL + xx) * ke, oy + (WALL + 125) * ke, 2.5 * ke, fill="none", stroke="#1565c0", sw=0.5,
                   dash="3 2")
-    sh.text(ox + (WALL + 63) * ke, oy + (WALL + 132) * ke, "lid: 3 RGB light pipes", size=2.3, anchor="middle",
+    sh.text(ox + (WALL + 63) * ke, oy + (WALL + 132) * ke, "lid: 5 LED light pipes", size=2.3, anchor="middle",
             fill="#1565c0")
     sh.text(ox, oy + EXT_H * ke + 34, "Red = wall openings, blue dashed = lid parts, green = vent.", size=2.3)
     sh.text(ox, oy + EXT_H * ke + 39, "Exterior 126 x 166 mm, wall 3 mm, interior 120 x 160 x 55 mm; board offset 10 mm in x, 5 mm in y.",
@@ -967,7 +965,7 @@ def sheet_iso():
     right.append(("Ra-02 LoRa (u.FL pigtail to the wall)", P(BOX_OX + 85, BOX_OY + 15, top + 15)))
     right.append(("ESP32 DevKit on sockets", P(BOX_OX + 70, BOX_OY + 76, top + 14)))
     right.append(("J1 battery input, F1 fuse", P(BOX_OX + 93, BOX_OY + 140, top + 10)))
-    left.append(("PCA9685 (RGB driver)", P(BOX_OX + 37, BOX_OY + 19, top + 18.6)))
+    left.append(("PCA9685 (LED driver)", P(BOX_OX + 37, BOX_OY + 19, top + 18.6)))
     left.append(("DS3231 RTC", P(BOX_OX + 17, BOX_OY + 75, top + 15.1)))
     left.append(("micro-SD module", P(BOX_OX + 27, BOX_OY + 110, top + 12.1)))
     left.append(("U1 buck 12.8 V -> 5.1 V", P(BOX_OX + 30, BOX_OY + 138, top + 14)))
@@ -1043,7 +1041,7 @@ def sheet_block():
     arrow(sh, [(242, 142), (258, 142), (258, 123), (275, 123)], label="J5", lx=252, ly=139)
     box(sh, 275, 160, 118, 84, "I2C-1 bus: SDA 33, SCL 32", [], fill="#f3e5f5")
     box(sh, 281, 176, 50, 26, "PCA9685 0x40", ["VCC 3.3 V, OE to GND"], fill="#bbdefb")
-    box(sh, 337, 176, 50, 26, "RGB sub-board", ["3 LEDs + 9 resistors", "behind the panel"], fill="#fff")
+    box(sh, 337, 176, 50, 26, "LED sub-board", ["5 LEDs + 5 resistors", "behind the panel"], fill="#fff")
     box(sh, 281, 210, 50, 26, "SEN0575 0x1D", ["interface board inside"], fill="#fff")
     box(sh, 337, 210, 50, 26, "Rain bucket", ["reed switch, outdoors"], fill="#fff", stroke=RED, dash="3 2")
     arrow(sh, [(242, 175), (258, 175), (258, 189), (275, 189)], label="J3 / J4", lx=253, ly=172)
@@ -1169,7 +1167,7 @@ def sheet_power():
     sh.line(322, 128, 322, 182, sw=0.9, stroke="#ef6c00")
     node(sh, 322, 128)
     sh.text(326, 134, "3.3 V peripheral rail (option P2)", size=2.4, weight="bold", fill="#ef6c00")
-    loads = ["LoRa Ra-02 (120 mA transmit)", "BMP280 (J2)", "DS3231 + EEPROM", "PCA9685 VCC (RGB LEDs from its outputs)",
+    loads = ["LoRa Ra-02 (120 mA transmit)", "BMP280 (J2)", "DS3231 + EEPROM", "PCA9685 VCC (logic only)", "5 status LEDs (about 50 mA, J4)",
              "rain-gauge interface board (J3)"]
     for i, t in enumerate(loads):
         yy = 142 + i * 8
@@ -1194,8 +1192,8 @@ def sheet_power():
         "4. D2 and D3 (Schottky) stop USB back-feeding the rail; D1 is the reverse-polarity diode (about 0.4 V drop).",
         "5. Option P1 (no U2): feed LoRa, sensors and PCA9685 from the ESP32 3V3 pin instead; with P2 leave that pin unconnected.",
         "6. Peak budget: 5 V rail about 0.6 to 0.7 A; 12 V side about 0.5 A at the battery. Fuse F1 is 2 A slow-blow.",
-        "7. The PCA9685 V+ pin is not used (the RGB LEDs are driven push-pull from its 3.3 V outputs).",
-        "8. Runtime from the 12 Ah pack: about 66 to 92 h typical, about 31 h worst case (see NODE_B_POWER.md).",
+        "7. The PCA9685 V+ pin is not used: the LEDs take 5 V through their resistors and the channel pins sink the current.",
+        "8. Runtime from the 12 Ah pack: about 73 to 106 h typical, about 35 h worst case (estimate, docs/hardware/node-b-power.md).",
     ]
     for i, t in enumerate(notes):
         sh.text(16, 209 + i * 7.2, t, size=2.4)
@@ -1218,7 +1216,7 @@ def sheet_harness():
         ("J3", "3V3, GND, SDA (GPIO 33), SCL (GPIO 32)", "SEN0575 interface board inside the box; the bucket cable (reed switch) "
          "goes to that board through a gland",
          "4-core 26 AWG, 0.2 m inside", "I2C-1 shared with the PCA9685; interface switch set to I2C"),
-        ("J4", "9 channel wires (PWM 0..8) + 3 grounds (2 x 6 and 1 x 6 strips)", "RGB sub-board behind the panel: 3 RGB LEDs, 9 resistors",
+        ("J4", "5 channel wires (PWM 0..4) + one 5 V wire (1 x 6 strip)", "LED sub-board behind the panel: 5 LEDs, 5 resistors",
          "12-core ribbon, 0.15-0.3 m", "resistors on the sub-board: about 330 ohm red, 220 ohm green and blue"),
         ("J5", "5V (through D3), GND, TX2 (GPIO 17), RX2 (GPIO 16)", "Pico VSYS, GND, GP9 (RX), GP8 (TX) on the panel",
          "4-core 24 AWG, 0.15-0.3 m", "TX goes to the Pico RX; RX comes from the Pico TX"),
@@ -1272,7 +1270,7 @@ def sheet_steps():
         (1, "Power section, nothing attached", "reverse-polarity, 5.10 V no-load, 1 A dummy load 10 min, 10 V and 14.6 V in"),
         (2, "ESP32 on its socket, VIN diode", "boots, boot report, 3V3 measured"),
         (3, "I2C-0: DS3231 and the BMP280 header", "scan shows 0x68, 0x57, 0x76"),
-        (4, "I2C-1: PCA9685, rain header, RGB harness", "scan 0x40, 0x1D; LED test lights each LED"),
+        (4, "I2C-1: PCA9685, rain header, LED harness", "scan 0x40, 0x1D; LED test lights each LED"),
         (5, "SD module (HSPI)", "write and read back a test file"),
         (6, "LoRa Ra-02, antenna fitted first", "radio check; link to Node A or C; RSSI vs breadboard"),
         (7, "Pico + TFT over J5", "display live; three buttons send commands"),
