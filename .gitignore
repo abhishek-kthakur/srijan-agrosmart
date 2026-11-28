@@ -15,7 +15,6 @@
 !/AgroSmart_BringUp_NodeA/
 !/AgroSmart_BringUp_NodeB/
 !/AgroSmart_BringUp_NodeC/
-!/AgroSmart_BringUp_NodeC_Current/
 !/AgroSmart_PicoHMI/
 !/docs/
 !/tests/
@@ -33,6 +32,7 @@
 # Never commit credentials, local tool state or build output
 **/secrets.h
 **/srijan_keys.h
+**/.vscode/
 **/build/
 **/__pycache__/
 *.pyc
