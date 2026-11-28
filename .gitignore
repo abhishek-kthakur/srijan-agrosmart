@@ -8,7 +8,10 @@
 !/AgroSmart_NodeA/
 !/AgroSmart_NodeB/
 !/AgroSmart_NodeC/
+!/AgroSmart_BringUp_NodeA/
 !/AgroSmart_BringUp_NodeB/
+!/AgroSmart_BringUp_NodeC/
+!/AgroSmart_BringUp_NodeC_Current/
 !/AgroSmart_PicoHMI/
 !/docs/
 !/tests/
