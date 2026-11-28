@@ -1,0 +1,67 @@
+name: 🐞 Bug report
+description: Something behaves wrongly on a node, the HMI, the cloud or a tool.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Security problem?** Do not open a public issue: use *Security → Report a vulnerability* (see SECURITY.md).
+        ⚠️ **Pump or valve stuck ON in the field?** Cut the 12 V supply with the E-stop first, then report.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      multiple: true
+      options:
+        - Node A (field sensor)
+        - Node B (gateway / decision engine)
+        - Node C (pump actuator)
+        - PRAGYA HMI (Pico display)
+        - Shared libraries (AgroSmart_Common / SRIJAN_Security)
+        - Cloud (Supabase)
+        - Tools / tests / CI
+        - Documentation
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version and commit
+      description: The boot banner prints the version; add `git rev-parse --short HEAD`.
+      placeholder: "Node B 1.0.0 @ 8870dbc"
+    validations:
+      required: true
+  - type: dropdown
+    id: build
+    attributes:
+      label: Build mode
+      options:
+        - Production
+        - DEVELOPMENT_MODE (simulated A and C)
+        - SIMULATED_NODE_A
+        - BENCH_NO_LORA (Node C)
+        - SRIJAN_ENABLED
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Power Node C, then Node B …
+        2. …
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log
+      description: From boot until the problem, at 115200 baud. Remove WiFi passwords and keys.
+      render: text
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware and wiring changes
+      description: Anything that differs from docs/HARDWARE_WIRING*.md, and measured voltages if relevant.

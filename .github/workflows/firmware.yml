@@ -1,0 +1,66 @@
+name: firmware
+
+# Compiles every firmware variant (tools/build_all.py: Node A, B, C, plain / SRIJAN / bench / simulated-A
+# and the Node B bring-up sketch) with the same core and library versions used on the bench.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ESP32_CORE: "3.3.10"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: Cache ESP32 core and libraries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-esp32-${{ env.ESP32_CORE }}-libs-v1
+
+      - name: Install ESP32 core
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@${ESP32_CORE}
+
+      - name: Install third-party libraries (pinned to the bench versions)
+        run: |
+          arduino-cli lib update-index
+          arduino-cli lib install \
+            "LoRa@0.8.0" \
+            "ArduinoJson@7.4.3" \
+            "Adafruit BMP280 Library@3.0.0" \
+            "Adafruit BusIO@1.17.4" \
+            "Adafruit Unified Sensor@1.1.15" \
+            "Adafruit INA219@1.2.3" \
+            "RTClib@2.1.4" \
+            "DFRobot_RainfallSensor@1.0.0" \
+            "DFRobot_RTU@1.0.6"
+
+      - name: Secrets placeholders (real ones are never in the repository)
+        run: |
+          cp AgroSmart_NodeB/secrets.h.example AgroSmart_NodeB/secrets.h
+          python tools/gen_srijan_keys.py
+
+      - name: Build every variant
+        run: python -I tools/build_all.py --jobs 2

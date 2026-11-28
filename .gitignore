@@ -5,6 +5,10 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/LICENSE
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+!/SECURITY.md
 !/AgroSmart_NodeA/
 !/AgroSmart_NodeB/
 !/AgroSmart_NodeC/

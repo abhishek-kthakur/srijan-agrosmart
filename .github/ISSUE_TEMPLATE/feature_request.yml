@@ -1,0 +1,38 @@
+name: ✨ Feature request
+description: A new capability for the irrigation system.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Agronomy / decision engine
+        - Sensing (soil, weather, flow, current, battery)
+        - Actuation and safety
+        - Radio link / security
+        - Energy and power
+        - Operator display (PRAGYA HMI)
+        - Cloud / data
+        - Developer tooling
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem in the field
+      description: What does the farmer or operator need that the system cannot do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety and power impact
+      description: Can this leave water running, drain the battery, or change a safety limit? How is that prevented?
+    validations:
+      required: true
