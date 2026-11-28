@@ -25,9 +25,7 @@ folder may show earlier pin choices (SD CS on 15, rain gauge on a UART, ...): th
 | **17** (TX2) | Pico link | Pico **GP9** (UART1 RX, pin 12) | UART2 default pins |
 | **16** (RX2) | Pico link | Pico **GP8** (UART1 TX, pin 11) | UART2 default pins |
 
-Spare and safe for future use: **GPIO 25, 36, 39** (36 and 39 are input-only). Planned for the status panel
-(`NODE_B_INDICATORS_PLAN.md`, not yet in `pins.h`): GPIO 25 = LAMP TEST button, GPIO 39 = SILENCE button (input-only,
-needs an external pull-up).
+Spare and safe for future use: **GPIO 25, 36, 39** (36 and 39 are input-only; 39 needs an external pull-up).
 Never used: **0, 2, 12, 15** (boot-strapping), **6-11** (flash), **1, 3** (USB serial).
 16 GPIOs are used in total; the LEDs need none of them (they hang off the PCA9685).
 
@@ -51,17 +49,18 @@ Three rails, one common ground.
 
 | Rail | Source | Feeds |
 |---|---|---|
-| **5 V** | buck converter from the 12.8 V LiFePO4 battery, 3 A or more (`NODE_B_POWER.md`); on the bench a 5 V / 2 A supply | ESP32 **VIN**, SD module VCC, Pi Pico **VSYS** |
+| **5 V** | buck converter from the 12.8 V LiFePO4 battery, 3 A or more (`docs/hardware/node-b-power.md`); on the bench a 5 V / 2 A supply | ESP32 **VIN**, SD module VCC, Pi Pico **VSYS** |
 | **3.3 V** | the ESP32 board's 3V3 pin | LoRa VCC, BMP280 VCC, DS3231 VCC, PCA9685 **VCC**, rain gauge VCC |
 | **GND** | one common ground | everything, including the Pico |
 
 Do **not** power the DS3231 or the PCA9685 logic (VCC) from 5 V. Their breakout boards
 normally have pull-up resistors tied to their own VCC, which would pull the I2C lines to 5 V:
 out of specification for the ESP32's pins and enough to damage the BMP280 (3.6 V maximum).
-Both chips run happily from 3.3 V. Only PCA9685 **V+** (the LED supply, separate pin) is 5 V.
+Both chips run happily from 3.3 V. The PCA9685 needs no 5 V at all: the LEDs take their 5 V through their own
+resistors and the channel pins only sink their current (section 4), so the V+ pin stays unconnected.
 
-The nine 16 mm indicator lamps (3-9 V) run from this 5 V rail through a 0.5 A fuse and one MOSFET per lamp
-(`NODE_B_INDICATORS_PLAN.md`); the PCA9685 V+ pin is not used with the MOSFET lamp stage.
+The five status LEDs (section 4) take their anode supply from this 5 V rail, about 50 mA with all five lit
+(estimate from the resistor values).
 
 USB alone (about 500 mA) is not enough: ESP32 with WiFi (~250 mA) + LoRa bursts (120 mA) +
 Pico + LEDs. Use a real 5 V supply and keep USB for programming only; do not feed 5 V into
@@ -151,7 +150,7 @@ confirm anything critical against the board in your hand.
   | CH0 | **green: NODE B** | 220 ohm | breathing | healthy, WiFi up |
   | | | | double blink | healthy, WiFi down |
   | | | | slow blink | warning: low heap or SD nearly full |
-  | | | | off | fault (the red lamp is lit instead) |
+  | | | | off | fault (the red LED is lit instead) |
   | CH1 | **red: FAULT** | 330 ohm | solid | Node B fault (any health fault) |
   | | | | fast blink | Node C actuator hardware fault (outranks solid) |
   | CH2 | **blue: NODE A** | 220 ohm | solid | heard recently |

@@ -64,4 +64,4 @@ radios or sensors.
 ## What this test does not prove
 
 Radio range, real sensor values, the SD card, LED colours, the Pico display link and the cloud upload all
-need their hardware (see `HARDWARE_WIRING.md` and the bring-up sketch `AgroSmart_BringUp_NodeB`).
+need their hardware (see `docs/hardware/system-wiring.md` and the bring-up sketch `AgroSmart_BringUp_NodeB`).

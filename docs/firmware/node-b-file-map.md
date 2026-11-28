@@ -34,7 +34,7 @@ shared protocol headers and other pure modules, so it stays testable without har
 | File | What it does |
 |---|---|
 | `config.h` | Firmware version, timings, limits, thresholds, `DEVELOPMENT_MODE` switch, `SRIJAN_ENABLED`. Includes `secrets.h`. |
-| `pins.h` | Every GPIO and I2C address of Node B (checked by `tests/test_pin_map.py` against `HARDWARE_WIRING.md`). |
+| `pins.h` | Every GPIO and I2C address of Node B (checked by `tests/test_pin_map.py` against `docs/hardware/system-wiring.md`). |
 | `secrets.h` | **Local only, not in Git.** WiFi and Supabase credentials. Copy from `secrets.h.example`. |
 | `srijan_keys.h` | **Local only, not in Git.** Link keys for this node. Made by `tools/gen_srijan_keys.py`; template `srijan_keys.h.example`. |
 

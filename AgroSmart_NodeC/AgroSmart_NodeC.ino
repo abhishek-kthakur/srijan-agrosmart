@@ -4,8 +4,8 @@
 // A single non-blocking loop, not FreeRTOS tasks — Node C's only
 // concurrency needs (LoRa RX, the pump-cycle state machine tick, the
 // heartbeat timer) all run fine cooperatively in one loop(), as
-// validated on the bench. See nodeC_architecture.md for the full
-// design rationale.
+// validated on the bench. See docs/hardware/node-c-wiring-and-safety.md
+// for the hardware and electrical safety design.
 //
 // Module responsibilities:
 //   actuators.h/.cpp — relay control, flow meter, ACS712, the
@@ -40,7 +40,7 @@
 // REMOVE this #define once the LoRa module is wired in and confirmed —
 // do not leave a live deployment running with comms disabled.
 // ============================================================
-// #define BENCH_NO_LORA
+//#define BENCH_NO_LORA
 
 #ifdef BENCH_NO_LORA
 static void printBenchHelp()

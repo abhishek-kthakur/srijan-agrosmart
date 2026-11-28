@@ -62,5 +62,5 @@ One logical change per commit. Example: `fix(nodeA): read the ZTS-3002 soil prob
 ## Hardware changes
 
 A change to wiring, power or a part needs, in the same pull request:
-the pin map (`pins.h`), the wiring document (`docs/HARDWARE_WIRING*.md`), the bring-up sketch if it checks that part,
+the pin map (`pins.h`), the wiring document (`docs/hardware/*-wiring*.md`), the bring-up sketch if it checks that part,
 and a note of the bench measurement that confirmed it.

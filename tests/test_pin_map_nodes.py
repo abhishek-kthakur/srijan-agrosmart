@@ -19,7 +19,7 @@ NOT_ON_MODULE = {20, 24, 28, 29, 30, 31}
 
 NODES = {
     "AgroSmart_NodeA": {
-        "doc": "HARDWARE_WIRING_NODE_A.md",
+        "doc": "hardware/node-a-wiring.md",
         "pins": ["LORA_SCK_PIN", "LORA_MISO_PIN", "LORA_MOSI_PIN", "LORA_SS_PIN", "LORA_RST_PIN", "LORA_DIO0_PIN",
                  "RE_DE_PIN", "RX2_PIN", "TX2_PIN", "GPS_RX_PIN", "GPS_TX_PIN",
                  "PIN_LED_WHITE", "PIN_LED_GREEN", "PIN_LED_YELLOW", "PIN_LED_RED"],
@@ -30,7 +30,7 @@ NODES = {
         "fixed": {"RX2_PIN": 16, "TX2_PIN": 17},
     },
     "AgroSmart_NodeC": {
-        "doc": "HARDWARE_WIRING_NODE_C.md",
+        "doc": "hardware/node-c-wiring-and-safety.md",
         "pins": ["LORA_SCK_PIN", "LORA_MISO_PIN", "LORA_MOSI_PIN", "LORA_SS_PIN", "LORA_RST_PIN", "LORA_DIO0_PIN",
                  "PUMP_RELAY_PIN", "VALVE_ZONE_1_PIN", "VALVE_ZONE_2_PIN", "FLOW_PULSE_PIN", "ACS712_PIN",
                  "INA219_SDA_PIN", "INA219_SCL_PIN", "LED_RX_PIN", "LED_PUMP_PIN"],

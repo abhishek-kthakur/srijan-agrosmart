@@ -8,7 +8,7 @@
  *   Node C → Node B : LoRaFeedbackPacket (PACKET_IRRIGATION_COMPLETE)
  *   Node C → Node B : LoRaHeartbeatPacket (PACKET_HEARTBEAT)
  *
- * Queue FMEA policies (architecture.md):
+ * Queue FMEA policies:
  *   sensorQueue    P1 — drop newest if full   (10 ms timeout on send)
  *   commandQueue   P0 — never block receiver  (0 ms peek/receive)
  *   feedbackQueue  P0 — never drop            (portMAX_DELAY on send)

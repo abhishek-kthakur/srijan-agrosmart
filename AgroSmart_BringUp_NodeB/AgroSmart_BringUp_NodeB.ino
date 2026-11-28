@@ -3,7 +3,7 @@
 //
 // Flash this INSTEAD of the Node B firmware the first time the boards are wired. It does
 // no irrigation, no WiFi and no radio traffic beyond one low-power test packet. It checks
-// every connection in docs/HARDWARE_WIRING.md and prints PASS / FAIL / WARN with a hint.
+// every connection in docs/hardware/system-wiring.md and prints PASS / FAIL / WARN with a hint.
 //
 //   Serial monitor: 115200 baud. Tests run automatically at start. Then send:
 //     a  run everything again          c  scan both I2C buses
@@ -335,7 +335,7 @@ static void testLeds()
         allLedsOff();
         pcaChannel(ch, 4095);
         Serial.printf("    channel %u should light only: %s\n", ch, NAME[ch]);
-        delay(900);
+        delay(1000);
     }
     allLedsOff();
     for (uint8_t ch = 0; ch < 5; ch++) pcaChannel(ch, 1200);
@@ -345,7 +345,7 @@ static void testLeds()
     Serial.println("  Did each step light exactly the LED named, in that colour?");
     Serial.println("  If every LED EXCEPT the named one lit, the polarity is wrong: send 'i' to flip it and repeat.");
     Serial.println(
-        "  If a wrong LED lit, that LED is on another channel: check the harness (docs/HARDWARE_WIRING.md).");
+        "  If a wrong LED lit, that LED is on another channel: check the harness (docs/hardware/system-wiring.md).");
     Serial.println("  In a dark room, check that no LED glows faintly while it should be off.");
     report("Status LEDs (PCA9685)", V_WARN, "ran; judge the LEDs yourself (polarity: %s)",
            g_ledInvert ? "sink" : "source");

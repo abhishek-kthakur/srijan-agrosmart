@@ -64,4 +64,4 @@ body:
     id: hardware
     attributes:
       label: Hardware and wiring changes
-      description: Anything that differs from docs/HARDWARE_WIRING*.md, and measured voltages if relevant.
+      description: Anything that differs from docs/hardware/*-wiring*.md, and measured voltages if relevant.

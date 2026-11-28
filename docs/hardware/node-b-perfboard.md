@@ -1,8 +1,7 @@
 # Node B (PRAGYA) - perfboard design for the 3D-printed enclosure
 
-Status: **design proposal**. It follows the **present LED architecture** (PCA9685 + five single-colour LEDs, no panel lamps or
-buzzer; those are a separate vote in `NODE_B_INDICATORS_PLAN.md`). Pin map, module list and supplies come from
-`pins.h` and `HARDWARE_WIRING.md`. Items marked **TO CONFIRM** need a measurement or a dimension from you.
+Status: **design proposal**. It follows the **present LED architecture** (PCA9685 + five single-colour LEDs). Pin map, module list and supplies come from
+`pins.h` and `docs/hardware/system-wiring.md`. Items marked **TO CONFIRM** need a measurement or a dimension from you.
 
 ## 1. What goes on the board
 
@@ -16,7 +15,7 @@ buzzer; those are a separate vote in `NODE_B_INDICATORS_PLAN.md`). Pin map, modu
 | PCA9685 | I2C-1, 0x40 | VCC 3.3 V, V+ 5 V | SDA 33, SCL 32 |
 | SEN0575 rain gauge interface board | I2C-1, 0x1D | 3.3 V | SDA 33, SCL 32 |
 | Pi Pico 2W + 3.5" TFT display | UART2 | 5 V on VSYS (display 5V from the rail) | TX 17 to Pico GP9, RX 16 from Pico GP8 |
-| 5 single-colour LEDs (green, red, blue, white, yellow) + 5 resistors; see `HARDWARE_WIRING.md` section 4 | PCA9685 channels 0 to 4 (sink drive) | anodes via resistors from the 5 V rail | - |
+| 5 single-colour LEDs (green, red, blue, white, yellow) + 5 resistors; see `docs/hardware/system-wiring.md` section 4 | PCA9685 channels 0 to 4 (sink drive) | anodes via resistors from the 5 V rail | - |
 
 Spare ESP32 pins kept free for later: GPIO 25, 36, 39.
 
@@ -111,7 +110,7 @@ runs warm.
 | **P1: as built** | LoRa, BMP280, DS3231, PCA9685 VCC and the rain-gauge board all from the ESP32 **3V3 pin** | simplest; keep the LoRa supply decoupled (10 uF + 100 nF at its VCC) and measure the DevKit regulator temperature on the bench |
 | **P2: separate peripheral rail (recommended)** | a small 3.3 V buck converter (1 A class) from the 5 V rail feeds LoRa, BMP280, DS3231, PCA9685 VCC and the rain-gauge board; the ESP32's own regulator feeds only the ESP32 | isolates LoRa's 120 mA transmit bursts from the ESP32, lowers the DevKit regulator heat; the ESP32 **3V3 pin is then left unconnected** (never tie two 3.3 V sources together) |
 
-### 3.4 Current budget (estimate, from the figures in `HARDWARE_WIRING.md`; measure on the bench)
+### 3.4 Current budget (estimate, from the figures in `docs/hardware/system-wiring.md`; measure on the bench)
 
 | Load | Typical | Peak | Rail |
 |---|---|---|---|
@@ -156,7 +155,7 @@ Use sockets (female headers) for the ESP32, LoRa, SD, DS3231 and PCA9685 so any 
 (JST-XH or screw terminals) for the cables that leave the board. Label every connector on the silkscreen side with pen or
 a label.
 
-The five LED resistors (220 or 330 ohm per LED, table in `HARDWARE_WIRING.md` section 4) go **on the small LED sub-board**, between the
+The five LED resistors (220 or 330 ohm per LED, table in `docs/hardware/system-wiring.md` section 4) go **on the small LED sub-board**, between the
 5 V strip and each anode, so the harness carries the raw PCA9685 outputs and each LED is protected on its own board.
 
 ## 5. Perfboard layout
@@ -205,7 +204,7 @@ breadboard and continue.
 | 5 | **SD module** on HSPI | bring-up SD test passes; a test file is written and read back |
 | 6 | **LoRa Ra-02** on VSPI with the antenna fitted first | bring-up radio check passes; a link to Node A or Node C works; note the RSSI against the breadboard at the same distance |
 | 7 | **Pico + TFT** over the HMI link (J5) | the display shows live data; the three buttons send their commands |
-| 8 | **Integration**: production firmware on the battery; 24-hour bench run | no reset, no `stale` warnings, heap and stack steady; boot report as in `NODE_B_BENCH_TEST.md` |
+| 8 | **Integration**: production firmware on the battery; 24-hour bench run | no reset, no `stale` warnings, heap and stack steady; boot report as in `docs/firmware/node-b-bench-test.md` |
 | 9 | **Finish**: conformal coating (masked), install in the enclosure, repeat the bring-up and a radio test in place | all PASS in the enclosure |
 
 Why this order: the **power section comes first** because a fault there damages everything else; the **ESP32 next**, so every

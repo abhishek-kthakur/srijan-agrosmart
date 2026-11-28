@@ -12,7 +12,7 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 PINS_H = os.path.join(ROOT, "AgroSmart_NodeB", "pins.h")
 BRINGUP = os.path.join(ROOT, "AgroSmart_BringUp_NodeB", "AgroSmart_BringUp_NodeB.ino")
-WIRING_MD = os.path.join(ROOT, "docs", "HARDWARE_WIRING.md")
+WIRING_MD = os.path.join(ROOT, "docs", "hardware", "system-wiring.md")
 
 # GPIOs the firmware drives or reads (the I2C addresses and baud rate are not pins).
 PIN_NAMES = [

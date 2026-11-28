@@ -212,7 +212,7 @@ A Raspberry Pi Pico 2 W drives a 3.5″ touch screen inside the gateway and show
 </tr>
 </table>
 
-Rendered from the real UI code with `tools/render_hmi_screens.py`; every page and scene is in [`docs/hmi/`](docs/hmi/).
+Rendered from the real UI code with `tools/render_hmi_screens.py`; one key screen per situation is in [`docs/hmi/`](docs/hmi/).
 
 <details>
 <summary><b>💡 Gateway status lamps (readable from across the field)</b></summary>
@@ -289,9 +289,10 @@ mindmap
       tests · host unit tests
       tools · build · lint · keys
     Docs
-      Hardware wiring
-      Perfboard drawings
-      Cloud schema
+      Hardware · wiring and power
+      Drawings · perfboard and enclosure
+      Firmware · file map and bench test
+      Cloud · database schema
 ```
 
 | Path | What it is |
@@ -305,7 +306,7 @@ mindmap
 | [`libraries/SRIJAN_Security/`](libraries/SRIJAN_Security/) | AES-128-GCM link security and command freshness |
 | [`tests/`](tests/) | Host unit tests: no hardware, no ESP32 toolchain |
 | [`tools/`](tools/) | Build matrix, lint, include and header checks, key and drawing generators |
-| [`docs/`](docs/) | Wiring, power, perfboard drawings, cloud schema, design history |
+| [`docs/`](docs/) | [Hardware](docs/hardware/) (wiring, power, perfboard), [drawings](docs/drawings/), [firmware](docs/firmware/), [cloud](docs/cloud/), [display screens](docs/hmi/); start at the [index](docs/README.md) |
 
 ---
 

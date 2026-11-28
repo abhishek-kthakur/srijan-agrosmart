@@ -22,7 +22,7 @@ void initActuators();
 
 // Call every loop() iteration, unconditionally. Advances the state
 // machine by comparing millis() against stored timestamps — contains
-// no delay() calls anywhere, by design (see nodeC_architecture.md §6).
+// no delay() calls anywhere, by design.
 void tickActuators();
 
 // comms.cpp calls this after validating an inbound LoRaCommandPacket.

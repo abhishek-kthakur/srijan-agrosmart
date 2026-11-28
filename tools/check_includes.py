@@ -13,7 +13,7 @@ Rules, per node folder (AgroSmart_NodeA / B / C):
      Arduino, FreeRTOS, WiFi or a task header, it can no longer be tested without hardware.
   3. No include cycles between the node's own headers.
   4. No orphan headers: every header is included by at least one file of the node.
-  5. Node B only: docs/NODE_B_FILE_MAP.md names every source file in backticks, so the map can not go stale.
+  5. Node B only: docs/firmware/node-b-file-map.md names every source file in backticks, so the map can not go stale.
 """
 import os
 import re
@@ -38,7 +38,7 @@ PURE = {
 }
 PURE_STD_HEADERS = {"stdint.h", "stddef.h", "stdbool.h", "string.h", "math.h", "limits.h"}
 
-FILE_MAP = {"AgroSmart_NodeB": "docs/NODE_B_FILE_MAP.md"}
+FILE_MAP = {"AgroSmart_NodeB": "docs/firmware/node-b-file-map.md"}
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+([<"])([^>"]+)[>"]', re.M)
 SOURCE_EXT = (".h", ".cpp", ".ino")
