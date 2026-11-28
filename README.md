@@ -334,8 +334,8 @@ timeline
     Firmware : three nodes · FreeRTOS gateway · host tests
     Security : SRIJAN AES-GCM · freshness token
     Operator : PRAGYA touch HMI · status lamps
-    Bench bring-up : soil probe ✓ · LoRa A→B ✓ · HMI ✓ · WiFi ✓ · pump + sensors ✓
-    Next : full A→B→C loop · BMP280 replacement · field trial
+    Bench bring-up : soil probe ✓ · LoRa A→B ✓ · HMI ✓ · WiFi ✓ · weather sensors ✓ · pump + sensors ✓
+    Next : Node C integration · full A→B→C loop · field trial
 ```
 
 | Area | State |
@@ -343,7 +343,9 @@ timeline
 | Node A soil probe + LoRa uplink | ✅ verified on hardware |
 | Node B gateway, SD, WiFi, HMI link | ✅ verified on hardware |
 | Node C relays, pump, current, battery, flow | ✅ verified with the bring-up sketch |
-| End-to-end A → B → C irrigation | 🔄 in commissioning |
+| Node B weather sensors (BMP280 replaced, rain gauge) | ✅ verified on hardware |
+| Node A → Node B decision engine (soil + weather) | 🔄 ready to test |
+| End-to-end A → B → C irrigation | 🔄 waiting for the Node C hardware |
 | Field trial | ⏳ next |
 
 <div align="center">
