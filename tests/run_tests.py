@@ -61,6 +61,7 @@ PY_TESTS = [
     "tests/test_pin_map.py",
     "tests/test_pin_map_nodes.py",
     "tests/test_perfboard_drawings.py",
+    "tests/test_reference_circuits.py",
     "tests/test_uart_contract.py",
     "tools/check_includes.py",
 ]
