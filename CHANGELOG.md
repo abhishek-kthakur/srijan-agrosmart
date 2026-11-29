@@ -14,6 +14,7 @@ and the project uses [Semantic Versioning](https://semver.org/). Commit messages
 - Node B WiFi diagnostics: the failure reason and the list of visible networks are logged.
 - Bring-up sketches for Node A (soil probe and GPS) and Node C (relays, pump, ACS712, INA219, flow), and a pump-current check.
 - PRAGYA HMI white-screen diagnostic (`bringup/hmi_diag.py`).
+- Reference circuits for PCB design (`docs/circuits`): system overview, Node A, Node B, PRAGYA HMI and Node C on A3 sheets, with connection tables and parts lists, generated and checked by `tools/gen_reference_circuits.py` (pin maps from `pins.h`, no 5 V output on a 3.3 V pin, supply ranges, drawing connectivity).
 - Repository front matter: README with architecture, sequence, decision and state diagrams; LICENSE (MIT); CONTRIBUTING; SECURITY; issue and pull-request templates; firmware build CI.
 
 ### Fixed

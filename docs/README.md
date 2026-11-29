@@ -12,10 +12,12 @@ firmware is organised and where the data goes. Start with the system wiring page
 | [node-c-wiring-and-safety.md](hardware/node-c-wiring-and-safety.md) | Node C (water controller): pin map, signal conditioning, relay board, **electrical protection layers**, bench results |
 | [node-b-power.md](hardware/node-b-power.md) | Node B on a 12.8 V LiFePO4 battery: architecture, protection, runtime estimate, bench checks |
 | [node-b-perfboard.md](hardware/node-b-perfboard.md) | Moving Node B from breadboard to perfboard and a 3D-printed enclosure, step by step |
+| [circuits/](circuits/) | **Reference circuits for PCB design:** one A3 sheet per node plus the HMI and a system overview, with every connection, the parts lists and PCB layout guidance |
 | [drawings/](drawings/) | Ten perfboard and enclosure drawings generated from one checked data model; open `drawings/index.html` to browse them |
 
 Each node's pin map is checked by a test against its wiring page (`tests/test_pin_map.py`, `tests/test_pin_map_nodes.py`),
-and the drawings are checked against Node B's `pins.h` (`tests/test_perfboard_drawings.py`), so the documents can not
+the drawings are checked against Node B's `pins.h` (`tests/test_perfboard_drawings.py`), and the reference circuits
+against every node's `pins.h` plus electrical rules (`tests/test_reference_circuits.py`), so the documents can not
 silently drift from the firmware.
 
 ## Firmware
