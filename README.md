@@ -19,7 +19,7 @@ and automated pump control **waters crops precisely**, with live farm insights *
 ![Security](https://img.shields.io/badge/Link-AES--128--GCM-8A2BE2)
 ![MicroPython](https://img.shields.io/badge/HMI-MicroPython%20%C2%B7%20Pico%202%20W-2B2728?logo=micropython)
 ![Cloud](https://img.shields.io/badge/Cloud-Supabase-3ECF8E?logo=supabase&logoColor=white)
-![Tests](https://img.shields.io/badge/host%20tests-19%20programs-brightgreen)
+![Tests](https://img.shields.io/badge/host%20tests-20%20programs-brightgreen)
 ![Model](https://img.shields.io/badge/agronomy-FAO--56%20water%20balance-F4A300)
 
 [Architecture](#-system-architecture) ·
@@ -238,7 +238,7 @@ flowchart LR
 
 ```bash
 # Verify everything on a PC first: no board needed
-python -I tests/run_tests.py          # 19 host test programs
+python -I tests/run_tests.py          # 20 host test programs
 python -I tools/build_all.py          # compile every firmware variant + size table
 ```
 
@@ -312,7 +312,7 @@ mindmap
 
 ## 📏 Engineering conventions
 
-- **Pure logic is hardware-free.** Rules live in modules with no Arduino includes (`irrigation_ledger`, `ack_tracker`, `manual_stop`, `led_logic`, `idle_guard`, `srijan`, `cloud_http`, `soil_stale`, `gps_core`), each with a host test. Task files only gather inputs and drive pins.
+- **Pure logic is hardware-free.** Rules live in modules with no Arduino includes (`decision_core`, `irrigation_ledger`, `ack_tracker`, `manual_stop`, `led_logic`, `idle_guard`, `srijan`, `cloud_http`, `soil_stale`, `gps_core`), each with a host test. Task files only gather inputs and drive pins.
 - **One wire contract.** `enums.h`, `structs.h`, `lora_protocol.h` exist once; `tools/check_shared_headers.py` fails if a node shadows them.
 - **Pins are tested.** `tests/test_pin_map*.py` rejects flash, console, strapping and double-used pins and checks every pin against its wiring document.
 - **Conventional Commits** (`feat(nodeB): …`, `fix(nodeC): …`), one logical change per commit.

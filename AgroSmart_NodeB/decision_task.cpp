@@ -16,6 +16,7 @@
 #include "health_task.h"
 #include "environment_task.h"
 #include "irrigation_ledger.h"
+#include "decision_core.h"
 #include "manual_stop.h"
 #include "logger.h"
 
@@ -33,16 +34,12 @@ static uint32_t last_irrigation_epoch = 0;
 // Water accounting + the single in-flight command (see irrigation_ledger.h).
 static IrrigationLedger g_ledger;
 
+// Soil-moisture spike filter (see decision_core.h). Zero-initialised = empty window.
+static VwcMedianFilter g_vwcFilter;
+
 static inline uint32_t uptimeSeconds()
 {
     return (uint32_t)(millis() / 1000UL);
-}
-
-// Day number used to reset the daily total. 0 = wall-clock time unknown.
-static uint32_t dayNumberFromEpoch(uint32_t epoch)
-{
-    if (epoch == 0) return 0;
-    return (uint32_t)((epoch + (uint32_t)DAY_ROLLOVER_UTC_OFFSET_SEC) / SECONDS_PER_DAY);
 }
 
 // =====================================================
@@ -70,65 +67,6 @@ static bool ledgerLoad(IrrigationLedger *out)
     size_t n = decisionNvs.getBytes("ledger", out, sizeof(*out));
     decisionNvs.end();
     return (n == sizeof(*out)) && ledger_valid(out);
-}
-
-// =====================================================
-// Validation Helpers
-// =====================================================
-static bool validateFarmProfile(const FarmProfile &p)
-{
-    if (p.field_capacity_vwc <= p.wilting_point_vwc) return false;
-    if (p.mad_percent < MIN_VALID_MAD_PERCENT || p.mad_percent > MAX_VALID_MAD_PERCENT) return false;
-    if (p.irrigation_efficiency < MIN_VALID_EFFICIENCY_PERCENT ||
-        p.irrigation_efficiency > MAX_VALID_EFFICIENCY_PERCENT)
-        return false;
-    if (p.root_depth_m <= 0.0f || p.field_area_m2 <= 0.0f) return false;
-    if (p.max_dose_l <= 0.0f || p.max_daily_l <= 0.0f) return false;
-    return true;
-}
-
-static bool validateSensorRanges(const MasterSensorRecord &r)
-{
-    // NaN compares false against every bound, so reject it explicitly: the soil
-    // moisture value drives the whole dose calculation.
-    if (isnan(r.vwc_percent)) return false;
-    if (r.vwc_percent < MIN_VALID_VWC_PERCENT || r.vwc_percent > MAX_VALID_VWC_PERCENT) return false;
-    // Humidity is optional: the BMP280 has none, so it is NaN on current hardware
-    // (VPD is then reported as NaN). Only an actual out-of-range number is a fault.
-    if (!isnan(r.humidity) && (r.humidity < MIN_VALID_HUMIDITY_PERCENT || r.humidity > MAX_VALID_HUMIDITY_PERCENT))
-        return false;
-    if (r.air_temp < MIN_VALID_TEMP_C || r.air_temp > MAX_VALID_TEMP_C) return false;
-    // Reject NAN environment data — BMP280 or SEN0575 offline
-    if (isnan(r.air_temp) || isnan(r.pressure)) return false;
-    return true;
-}
-
-// 5-sample circular median filter on VWC — dampens sensor spike noise
-static float runMedianFilter(float value)
-{
-    static float buffer[VWC_MEDIAN_WINDOW] = {0};
-    static uint8_t index                   = 0;
-    static uint8_t count                   = 0;
-
-    buffer[index] = value;
-    index         = (index + 1) % VWC_MEDIAN_WINDOW;
-    if (count < VWC_MEDIAN_WINDOW) count++;
-
-    // Return raw value until window is full (warm-up phase)
-    if (count < VWC_MEDIAN_WINDOW) return value;
-
-    float sorted[VWC_MEDIAN_WINDOW];
-    memcpy(sorted, buffer, sizeof(sorted));
-    for (uint8_t i = 0; i < VWC_MEDIAN_WINDOW - 1; i++) {
-        for (uint8_t j = 0; j < VWC_MEDIAN_WINDOW - i - 1; j++) {
-            if (sorted[j] > sorted[j + 1]) {
-                float tmp     = sorted[j];
-                sorted[j]     = sorted[j + 1];
-                sorted[j + 1] = tmp;
-            }
-        }
-    }
-    return sorted[VWC_MEDIAN_WINDOW / 2];
 }
 
 static void logDecisionEvent(const IrrigationDecision &d, uint8_t severity, const char *msg)
@@ -279,12 +217,65 @@ static void processFeedback(const NodeCFeedback &feedback)
 }
 
 // =====================================================
+// Serial log of a blocked decision (the rules themselves are in decision_core)
+// =====================================================
+static void logSafetyBlock(uint8_t reason, uint8_t healthFlag)
+{
+    switch (reason) {
+        case REASON_SENSOR_FAULT:
+            if ((healthFlag & (uint8_t)~HEALTH_NODEA_GPS_FAULT) != HEALTH_OK)
+                LOG_WARN("DECISION", "BLOCKED: sensor health_flag=0x%02X", healthFlag);
+            else
+                LOG_WARN("DECISION", "BLOCKED: sensor value out of valid range");
+            break;
+        case REASON_LOW_BATTERY: LOG_WARN("DECISION", "BLOCKED: Node C battery gate closed"); break;
+        case REASON_ACTUATOR_FAULT: LOG_WARN("DECISION", "BLOCKED: Node C reports an actuator hardware fault"); break;
+        default: LOG_WARN("DECISION", "BLOCKED: reason 0x%02X", reason); break;
+    }
+}
+
+static void logOperationalBlock(uint8_t reason, const IrrigationDecision &d, const DecisionGateInputs &in)
+{
+    switch (reason) {
+        case REASON_MANUAL_OVERRIDE:
+            LOG_WARN("DECISION", "MANUAL STOP latched - automatic irrigation suspended");
+            break;
+        case REASON_RAIN_LOCK:
+            LOG_WARN("DECISION", "RAIN LOCK: rainfall=%.1f mm  VWC=%.1f%%", in.rainfall_mm, in.filtered_vwc_percent);
+            break;
+        case REASON_STABILIZATION_DELAY:
+            LOG_INFO("DECISION", "STAB DELAY: %lu s remaining",
+                     (unsigned long)((uint32_t)activeProfile.stab_delay_min * 60u -
+                                     (in.now_epoch - in.last_irrigation_epoch)));
+            break;
+        case REASON_IN_PROGRESS:
+            LOG_INFO("DECISION", "IN PROGRESS: command %s awaiting feedback", g_ledger.flight_id);
+            break;
+        case REASON_FAULT_COOLDOWN:
+            LOG_WARN("DECISION", "FAULT COOLDOWN active after a failed irrigation cycle");
+            break;
+        case REASON_DAILY_LIMIT:
+            LOG_WARN("DECISION", "DAILY LIMIT: used=%.1f >= max=%.1f L", g_ledger.daily_total_l,
+                     activeProfile.max_daily_l);
+            break;
+        case REASON_BELOW_THRESHOLD:
+            LOG_INFO("DECISION", "BELOW THRESHOLD: deficit=%.1f mm < gate=%.1f mm", d.deficit_mm,
+                     d.raw_mm + ACTIVATION_MARGIN_MM);
+            break;
+        case REASON_LORA_FAULT:
+            LOG_WARN("DECISION", "BLOCKED: no recent Node C heartbeat (command path not ready)");
+            break;
+        default: LOG_WARN("DECISION", "BLOCKED: reason 0x%02X", reason); break;
+    }
+}
+
+// =====================================================
 // Decision Task
 // =====================================================
 void vDecisionTask(void *pvParameters)
 {
     // Abort at boot if the farm profile loaded from SD is structurally invalid
-    if (!validateFarmProfile(activeProfile)) {
+    if (!decision_profile_valid(&activeProfile)) {
         LOG_ERROR("DECISION", "FATAL: activeProfile invalid — task halted.");
         vTaskDelete(NULL);
         return;
@@ -339,16 +330,10 @@ void vDecisionTask(void *pvParameters)
         // Ping AFTER successfully receiving — proves the loop is iterating
         healthPing(HTASK_DEC);
 
-        // Epoch priority: 1) Node A GPS time (most accurate)
-        //                 2) Node B DS3231 (local fallback)
-        //                 3) Keep last known epoch (better than 0)
-        if (sensorRecord.timestamp_valid != 0) {
-            current_epoch = sensorRecord.timestamp_epoch;
-        } else {
-            uint32_t nodeBEpoch = getNodeBEpoch();
-            if (nodeBEpoch != 0) current_epoch = nodeBEpoch;
-            // else: keep current_epoch as-is — stale but better than zero
-        }
+        // Epoch priority: Node A GPS time, then Node B DS3231, then the last known epoch.
+        // The RTC is read only when the record carries no time of its own.
+        current_epoch =
+            decision_select_epoch(&sensorRecord, sensorRecord.timestamp_valid ? 0 : getNodeBEpoch(), current_epoch);
 
         // Stamp the record itself when Node A had no GPS time, so
         // sensor_records / SD CSV rows don't land at epoch 0 (1970).
@@ -375,123 +360,42 @@ void vDecisionTask(void *pvParameters)
         decision.record_sequence = sensorRecord.record_sequence;
         decision.timestamp_valid = sensorRecord.timestamp_valid;
 
-        // ── 4. Safety gate cascade ────────────────────────────────────────────
-        // Each gate sets reason + status then falls through to dispatch.
-        // No nested else-chains — first failing gate wins.
-
+        // ── 4. Safety gates (decision_core.h): first failing gate wins ─────────
         bool doIrrigate = false;  // set true only if ALL gates pass
 
-        // GPS is location/time metadata only — irrigation math never uses it,
-        // so a missing fix must not block watering. Mask it out of the gate.
-        const uint8_t blockingFlags = sensorRecord.health_flag & (uint8_t)~HEALTH_NODEA_GPS_FAULT;
-
-        if (blockingFlags != HEALTH_OK) {
-            // Node A or Node B sensor fault — do not trust the data
-            decision.decision_reason = REASON_SENSOR_FAULT;
-            decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-            LOG_WARN("DECISION", "BLOCKED: sensor health_flag=0x%02X", sensorRecord.health_flag);
-        } else if (!validateSensorRanges(sensorRecord)) {
-            // Out-of-range reading or NAN from offline BMP280/ENV sensor
-            decision.decision_reason = REASON_SENSOR_FAULT;
-            decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-            LOG_WARN("DECISION", "BLOCKED: sensor value out of valid range");
-        } else if (!isNodeCBatteryOk()) {
-            // Battery gate closed by health_task (voltage < 11.2 V or Node C dropout)
-            decision.decision_reason = REASON_LOW_BATTERY;
-            decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-            LOG_WARN("DECISION", "BLOCKED: Node C battery gate closed");
-        } else if (!isNodeCHardwareOk()) {
-            // Node C reports a welded relay / leaking valve / dead battery monitor: fail closed.
-            decision.decision_reason = REASON_ACTUATOR_FAULT;
-            decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-            LOG_WARN("DECISION", "BLOCKED: Node C reports an actuator hardware fault");
+        DecisionGateResult gate = decision_safety_gate(&sensorRecord, isNodeCBatteryOk(), isNodeCHardwareOk());
+        if (!gate.go) {
+            decision.decision_reason = gate.reason;
+            decision.status_flag     = gate.status;
+            logSafetyBlock(gate.reason, sensorRecord.health_flag);
         } else {
             // ── 5. Agronomic math ─────────────────────────────────────────────
-            ledger_roll_day(&g_ledger, dayNumberFromEpoch(current_epoch));
+            ledger_roll_day(&g_ledger, decision_day_number(current_epoch, (uint32_t)DAY_ROLLOVER_UTC_OFFSET_SEC));
 
-            float filteredVwc = runMedianFilter(sensorRecord.vwc_percent);
-            float fc          = activeProfile.field_capacity_vwc / 100.0f;
-            float wp          = activeProfile.wilting_point_vwc / 100.0f;
-            float mad         = activeProfile.mad_percent / 100.0f;
-            float eff         = activeProfile.irrigation_efficiency / 100.0f;
-            float vwc         = filteredVwc / 100.0f;
-
-            decision.taw_mm     = (fc - wp) * activeProfile.root_depth_m * 1000.0f;
-            decision.raw_mm     = decision.taw_mm * mad;
-            decision.deficit_mm = fmaxf(0.0f, (fc - vwc) * activeProfile.root_depth_m * 1000.0f);
-
-            // VPD needs relative humidity. Without a humidity sensor (current
-            // hardware) it is reported as NaN instead of a fabricated number.
-            // It is informational only: the dose calculation does not use it.
-            if (!isnan(sensorRecord.humidity)) {
-                float es_kpa     = 0.6108f * expf((17.27f * sensorRecord.air_temp) / (sensorRecord.air_temp + 237.3f));
-                decision.vpd_kpa = es_kpa * (1.0f - (sensorRecord.humidity / 100.0f));
-            } else {
-                decision.vpd_kpa = NAN;
-            }
+            const float filteredVwc = vwc_filter_push(&g_vwcFilter, sensorRecord.vwc_percent);
+            decision_water_balance(&activeProfile, filteredVwc, sensorRecord.air_temp, sensorRecord.humidity,
+                                   &decision);
 
             // ── 6. Operational gates (in priority order) ──────────────────────
-            float availableL      = 0.0f;
-            LedgerGate ledgerGate = ledger_gate(&g_ledger, activeProfile.max_daily_l, uptimeSeconds(), &availableL);
+            float availableL = 0.0f;
 
-            // Gate M: operator pressed EMERGENCY STOP — stay stopped until released
-            if (manualStopActive(millis())) {
-                decision.decision_reason = REASON_MANUAL_OVERRIDE;
-                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-                LOG_WARN("DECISION", "MANUAL STOP latched - automatic irrigation suspended");
-            }
-            // Gate A: Rain lock — field already saturated
-            else if (sensorRecord.rainfall >= activeProfile.rain_lock_mm &&
-                     filteredVwc >= activeProfile.field_capacity_vwc) {
-                decision.decision_reason = REASON_RAIN_LOCK;
-                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-                LOG_WARN("DECISION", "RAIN LOCK: rainfall=%.1f mm  VWC=%.1f%%", sensorRecord.rainfall, filteredVwc);
-            }
-            // Gate B: Stabilization delay — soil still absorbing previous dose
-            else if (last_irrigation_epoch != 0 && current_epoch > last_irrigation_epoch &&
-                     (current_epoch - last_irrigation_epoch) < (uint32_t)(activeProfile.stab_delay_min * 60UL)) {
-                uint32_t remaining = (activeProfile.stab_delay_min * 60UL) - (current_epoch - last_irrigation_epoch);
-                decision.decision_reason = REASON_STABILIZATION_DELAY;
-                decision.status_flag     = IRRIGATION_NOT_REQUIRED;
-                LOG_INFO("DECISION", "STAB DELAY: %lu s remaining", (unsigned long)remaining);
-            }
-            // Gate C1: A command is already running — never queue a second one
-            else if (ledgerGate == LEDGER_GATE_IN_FLIGHT) {
-                decision.decision_reason = REASON_IN_PROGRESS;
-                decision.status_flag     = IRRIGATION_IN_PROGRESS;  // HMI shows the valve as open
-                LOG_INFO("DECISION", "IN PROGRESS: command %s awaiting feedback", g_ledger.flight_id);
-            }
-            // Gate C2: Back-off after a failed / lost cycle
-            else if (ledgerGate == LEDGER_GATE_COOLDOWN) {
-                decision.decision_reason = REASON_FAULT_COOLDOWN;
-                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-                LOG_WARN("DECISION", "FAULT COOLDOWN active after a failed irrigation cycle");
-            }
-            // Gate C3: Daily volume limit
-            else if (ledgerGate == LEDGER_GATE_DAILY_LIMIT) {
-                decision.decision_reason = REASON_DAILY_LIMIT;
-                decision.status_flag     = IRRIGATION_NOT_REQUIRED;
-                LOG_WARN("DECISION", "DAILY LIMIT: used=%.1f >= max=%.1f L", g_ledger.daily_total_l,
-                         activeProfile.max_daily_l);
-            }
-            // Gate D: Deficit not yet large enough to justify irrigation
-            else if (decision.deficit_mm < (decision.raw_mm + ACTIVATION_MARGIN_MM)) {
-                decision.decision_reason = REASON_BELOW_THRESHOLD;
-                decision.status_flag     = IRRIGATION_NOT_REQUIRED;
-                LOG_INFO("DECISION", "BELOW THRESHOLD: deficit=%.1f mm < gate=%.1f mm", decision.deficit_mm,
-                         decision.raw_mm + ACTIVATION_MARGIN_MM);
-            }
-            // Gate E: no fresh Node C heartbeat, so no valid freshness token to put on a command
-            else if (!loraCommandPathReady()) {
-                decision.decision_reason = REASON_LORA_FAULT;
-                decision.status_flag     = IRRIGATION_BLOCKED_SAFETY;
-                LOG_WARN("DECISION", "BLOCKED: no recent Node C heartbeat (command path not ready)");
+            DecisionGateInputs in;
+            in.manual_stop           = manualStopActive(millis());
+            in.rainfall_mm           = sensorRecord.rainfall;
+            in.filtered_vwc_percent  = filteredVwc;
+            in.now_epoch             = current_epoch;
+            in.last_irrigation_epoch = last_irrigation_epoch;
+            in.ledger_gate           = ledger_gate(&g_ledger, activeProfile.max_daily_l, uptimeSeconds(), &availableL);
+            in.command_path_ready    = loraCommandPathReady();
+
+            gate = decision_operational_gate(&activeProfile, &decision, &in);
+            if (!gate.go) {
+                decision.decision_reason = gate.reason;
+                decision.status_flag     = gate.status;
+                logOperationalBlock(gate.reason, decision, in);
             } else {
                 // ── All gates passed — calculate dose and issue command ────────
-                float liters =
-                    fminf((decision.deficit_mm / eff) * activeProfile.field_area_m2, activeProfile.max_dose_l);
-                liters = fminf(liters, pumpCapL);    // never ask for more than the pump can deliver
-                liters = fminf(liters, availableL);  // daily budget
+                const float liters = decision_dose_l(&activeProfile, decision.deficit_mm, pumpCapL, availableL);
 
                 if (liters > 0.0f) {
                     decision.gross_required_l    = liters;

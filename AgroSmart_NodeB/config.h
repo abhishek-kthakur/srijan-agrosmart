@@ -128,20 +128,9 @@
 // ==========================================
 // Decision Engine Limits
 // ==========================================
-#define VWC_MEDIAN_WINDOW            5
-#define ACTIVATION_MARGIN_MM         2.0f
-#define MIN_VALID_VWC_PERCENT        0.0f
-#define MAX_VALID_VWC_PERCENT        100.0f
-#define MIN_VALID_HUMIDITY_PERCENT   0.0f
-#define MAX_VALID_HUMIDITY_PERCENT   100.0f
-#define MIN_VALID_TEMP_C             -40.0f
-#define MAX_VALID_TEMP_C             85.0f
-#define MIN_VALID_MAD_PERCENT        0.0f
-#define MAX_VALID_MAD_PERCENT        100.0f
-#define MIN_VALID_EFFICIENCY_PERCENT 0.0f
-#define MAX_VALID_EFFICIENCY_PERCENT 100.0f
-#define SECONDS_PER_DAY              86400
-#define MAX_IRRIGATION_RUNTIME_SEC   2700
+// Validation ranges, the median window and the activation margin live in decision_core.h
+// (pure logic, host-tested); only the runtime ceiling of a command is set here.
+#define MAX_IRRIGATION_RUNTIME_SEC 2700
 
 // Rain lock input: rainfall over the last N hours (1..24), read from the SEN0575's own rolling
 // window. The sensor's plain "cumulative" value counts from its power-on and never goes down,

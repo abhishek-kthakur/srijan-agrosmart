@@ -33,7 +33,7 @@ EXTERNAL = {
 # Modules that must stay free of platform code (module name = file name without extension).
 PURE = {
     "AgroSmart_NodeA": {"soil_stale"},
-    "AgroSmart_NodeB": {"irrigation_ledger", "ack_tracker", "manual_stop", "led_logic", "cloud_http", "cloud_types"},
+    "AgroSmart_NodeB": {"decision_core", "irrigation_ledger", "ack_tracker", "manual_stop", "led_logic", "cloud_http", "cloud_types"},
     "AgroSmart_NodeC": {"idle_guard"},
 }
 PURE_STD_HEADERS = {"stdint.h", "stddef.h", "stdbool.h", "string.h", "math.h", "limits.h"}

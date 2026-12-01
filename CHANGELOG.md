@@ -17,6 +17,9 @@ and the project uses [Semantic Versioning](https://semver.org/). Commit messages
 - Reference circuits for PCB design (`docs/circuits`): system overview, Node A, Node B, PRAGYA HMI and Node C on A3 sheets, with connection tables and parts lists, generated and checked by `tools/gen_reference_circuits.py` (pin maps from `pins.h`, no 5 V output on a 3.3 V pin, supply ranges, drawing connectivity).
 - Repository front matter: README with architecture, sequence, decision and state diagrams; LICENSE (MIT); CONTRIBUTING; SECURITY; issue and pull-request templates; firmware build CI.
 
+### Changed
+- Node B decision rules moved out of `decision_task` into the pure module `decision_core`: sensor and profile validation, the VWC median filter, the safety and operational gates in priority order, the FAO-56 water balance and the dose caps. Behaviour is unchanged; every gate, its order and boundaries, the README worked example and each dose cap are now covered by host tests (`tests/nodeB/test_decision_core.cpp`).
+
 ### Fixed
 - **Node A** reads the ZTS-3002 soil probe through the MAX485's stray turnaround byte; EC is now reported in µS/cm.
 - **Node C** current-sensor divider calibrated to the fitted resistors; the pump-on LED works; the zero-current boot hint is correct.
