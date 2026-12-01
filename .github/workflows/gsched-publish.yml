@@ -1,0 +1,55 @@
+# Installed by gsched - publishes scheduled commits from the
+# 'gsched/queue' branch onto the default branch when they are due.
+name: gsched publish
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gsched-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish due commits
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          DEF="${DEFAULT_BRANCH:?}"
+          Q="origin/gsched/queue"
+          M="origin/$DEF"
+          git fetch --quiet origin "+refs/heads/gsched/queue:refs/remotes/origin/gsched/queue" 2>/dev/null || true
+          if ! git rev-parse --verify --quiet "$Q" >/dev/null; then
+            echo "Queue is empty - nothing to publish."; exit 0
+          fi
+          if ! git merge-base --is-ancestor "$M" "$Q"; then
+            echo "::error::$DEF has moved past the queue (someone pushed directly). Locally run: git pull --rebase  then  gsched schedule --reschedule --at <time>"; exit 1
+          fi
+          NOW="${GSCHED_NOW:-$(date +%s)}"
+          TARGET=""
+          for c in $(git rev-list --reverse "$M..$Q"); do
+            t=$(git log -1 --format=%ct "$c")
+            if [ "$t" -le "$NOW" ]; then TARGET="$c"; else break; fi
+          done
+          if [ -z "$TARGET" ]; then
+            echo "Nothing due yet. Next: $(git log -1 --format='%cI  %s' "$(git rev-list --reverse "$M..$Q" | head -n1)")"; exit 0
+          fi
+          COUNT=$(git rev-list --count "$M..$TARGET")
+          LOG=$(git log --reverse --format='  %h  %cI  %s' "$M..$TARGET")
+          git push origin "$TARGET:refs/heads/$DEF"
+          echo "Published $COUNT commit(s) to $DEF:"
+          echo "$LOG"
+          if [ "$TARGET" = "$(git rev-parse "$Q")" ]; then
+            git push origin --delete "gsched/queue" && echo "Queue fully published - queue branch removed."
+          fi
