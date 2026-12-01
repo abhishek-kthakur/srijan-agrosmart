@@ -53,7 +53,7 @@ shared protocol headers and other pure modules, so it stays testable without har
 ### Pure logic (unit-tested on a PC, see `tests/nodeB/`)
 | File | What it does | Test |
 |---|---|---|
-| `irrigation_ledger.h`, `irrigation_ledger.cpp` | Water accounting: ordered against delivered volume, daily total, pending command, stabilisation timer. Persisted by the decision task. | `test_irrigation_ledger.cpp` |
+| `irrigation_ledger.h`, `irrigation_ledger.cpp` | Water accounting: ordered against delivered volume, daily total, the one in-flight command, fault cool-down and duplicate-feedback guard. Persisted in NVS by the decision task. | `test_irrigation_ledger.cpp` |
 | `ack_tracker.h`, `ack_tracker.cpp` | Send, wait for ACK, retry and give up, for one command at a time. | `test_ack_tracker.cpp` |
 | `manual_stop.h`, `manual_stop.cpp` | Sticky operator emergency-stop latch that blocks automatic irrigation for a hold period. | `test_manual_stop.cpp` |
 | `led_logic.h`, `led_logic.cpp` | Decides what the five single-colour status LEDs show and their PWM levels. | `test_led_logic.cpp` |

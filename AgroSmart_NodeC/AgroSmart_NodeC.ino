@@ -57,7 +57,7 @@ static void printBenchHelp()
 // the pump relay is energized, nothing else in this firmware can turn
 // it off — tickActuators() simply never runs again. This forces a full
 // chip reboot if loop() doesn't check in within WDT_TIMEOUT_MS, which
-// resets GPIO16/17 to their boot-safe inactive level as a side effect
+// resets the relay pins (GPIO25/26) to their boot-safe inactive level as a side effect
 // of the reboot itself.
 //
 // API note: arduino-esp32 core 3.x (confirmed: this board package is on
