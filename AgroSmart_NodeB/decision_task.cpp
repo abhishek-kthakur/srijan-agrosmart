@@ -69,6 +69,28 @@ static bool ledgerLoad(IrrigationLedger *out)
     return (n == sizeof(*out)) && ledger_valid(out);
 }
 
+// Epoch of the last irrigation that delivered water (key "settle"). Kept in NVS so the
+// settle gate still holds after a reboot right after watering. Wall-clock time, so it
+// survives the restart (uptime does not); 0 = never watered or time unknown.
+static void settleSave(uint32_t epoch)
+{
+    if (!decisionNvs.begin("decision", false)) {
+        LOG_ERROR("DECISION", "NVS open failed - settle time not persisted");
+        return;
+    }
+    if (decisionNvs.putULong("settle", epoch) != sizeof(uint32_t))
+        LOG_ERROR("DECISION", "NVS settle time write failed");
+    decisionNvs.end();
+}
+
+static uint32_t settleLoad()
+{
+    if (!decisionNvs.begin("decision", true)) return 0;  // namespace not created yet
+    uint32_t epoch = decisionNvs.isKey("settle") ? (uint32_t)decisionNvs.getULong("settle", 0) : 0;
+    decisionNvs.end();
+    return epoch;
+}
+
 static void logDecisionEvent(const IrrigationDecision &d, uint8_t severity, const char *msg)
 {
     if (logQueue == nullptr) return;
@@ -196,8 +218,12 @@ static void processFeedback(const NodeCFeedback &feedback)
 
     emitCloudEvent(feedback);
 
-    // Water was added: let the soil absorb it before measuring again.
-    if (delivered) last_irrigation_epoch = current_epoch;
+    // Water was added: let the soil absorb it before measuring again. Persisted so a reboot
+    // does not cut the settle time short.
+    if (delivered && current_epoch != 0) {
+        last_irrigation_epoch = current_epoch;
+        settleSave(last_irrigation_epoch);
+    }
 
     ledgerSave();
 
@@ -293,6 +319,11 @@ void vDecisionTask(void *pvParameters)
         ledger_init(&g_ledger);
         LOG_WARN("DECISION", "No valid ledger in NVS - starting with an empty one.");
     }
+
+    last_irrigation_epoch = settleLoad();
+    if (last_irrigation_epoch != 0)
+        LOG_INFO("DECISION", "Settle time restored: last irrigation at epoch %lu",
+                 (unsigned long)last_irrigation_epoch);
 
     // Largest volume the pump can physically deliver within the runtime limit.
     // Commanding more only guarantees a partial, time-limited cycle.

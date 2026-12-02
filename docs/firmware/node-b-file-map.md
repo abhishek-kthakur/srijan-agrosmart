@@ -65,7 +65,7 @@ shared protocol headers and other pure modules, so it stays testable without har
 |---|---|---|
 | `lora_task.cpp` | 1 | LoRa radio: receives Node A readings and Node C heartbeats/feedback, sends commands with ACK retry, freshness token, optional SRIJAN. Retries a missing radio every 10 s. |
 | `environment_task.h`, `environment_task.cpp` | 1 | Reads BMP280 (air temperature, pressure), DS3231 clock and SEN0575 rain gauge; adds them to each sensor record. |
-| `decision_task.cpp` | 1 | Runs each sensor record through `decision_core` (gates, FAO-56 water balance, dose), persists the ledger, queues commands, records Node C results and logs every decision. |
+| `decision_task.cpp` | 1 | Runs each sensor record through `decision_core` (gates, FAO-56 water balance, dose), persists the ledger and the time of the last watering (so the settle time survives a reboot), queues commands, records Node C results and logs every decision. |
 | `health_task.h`, `health_task.cpp` | 0 | Health monitor and watchdog: heap, buses, node liveness, stack watermarks, queue depths; sends status frames to the Pico; controlled reboot on persistent faults. |
 | `cloud_task.h`, `cloud_task.cpp` | 0 | WiFi and Supabase uploads (sensor records, decisions, irrigation events, system logs, node health) with retry. |
 | `sd_task.cpp` | 1 | Archives records and logs to CSV on the SD card. |
