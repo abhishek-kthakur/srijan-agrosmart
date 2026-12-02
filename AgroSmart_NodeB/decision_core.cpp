@@ -7,13 +7,19 @@
 
 bool decision_profile_valid(const FarmProfile *p)
 {
-    if (p->field_capacity_vwc <= p->wilting_point_vwc) return false;
-    if (p->mad_percent < MIN_VALID_MAD_PERCENT || p->mad_percent > MAX_VALID_MAD_PERCENT) return false;
-    if (p->irrigation_efficiency < MIN_VALID_EFFICIENCY_PERCENT ||
-        p->irrigation_efficiency > MAX_VALID_EFFICIENCY_PERCENT)
+    // Every test is written as "inside the valid range", so a NaN (which compares false
+    // against everything) fails it instead of slipping through.
+    if (!(p->field_capacity_vwc > p->wilting_point_vwc)) return false;
+    if (!(p->wilting_point_vwc >= MIN_VALID_VWC_PERCENT && p->field_capacity_vwc <= MAX_VALID_VWC_PERCENT))
         return false;
-    if (p->root_depth_m <= 0.0f || p->field_area_m2 <= 0.0f) return false;
-    if (p->max_dose_l <= 0.0f || p->max_daily_l <= 0.0f) return false;
+    if (!(p->mad_percent >= MIN_VALID_MAD_PERCENT && p->mad_percent <= MAX_VALID_MAD_PERCENT)) return false;
+    // Efficiency divides the dose: 0 % would order an infinite volume.
+    if (!(p->irrigation_efficiency > MIN_VALID_EFFICIENCY_PERCENT &&
+          p->irrigation_efficiency <= MAX_VALID_EFFICIENCY_PERCENT))
+        return false;
+    if (!(p->root_depth_m > 0.0f && p->field_area_m2 > 0.0f)) return false;
+    if (!(p->max_dose_l > 0.0f && p->max_daily_l > 0.0f)) return false;
+    if (!(p->rain_lock_mm >= 0.0f)) return false;
     return true;
 }
 

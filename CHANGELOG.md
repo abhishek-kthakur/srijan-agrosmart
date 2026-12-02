@@ -21,6 +21,7 @@ and the project uses [Semantic Versioning](https://semver.org/). Commit messages
 - Node B decision rules moved out of `decision_task` into the pure module `decision_core`: sensor and profile validation, the VWC median filter, the safety and operational gates in priority order, the FAO-56 water balance and the dose caps. Behaviour is unchanged; every gate, its order and boundaries, the README worked example and each dose cap are now covered by host tests (`tests/nodeB/test_decision_core.cpp`).
 
 ### Fixed
+- **Node B** rejects a farm profile with 0 % irrigation efficiency (the dose divides by it) and a profile with NaN in any field, which used to pass every range check; field capacity and wilting point must also lie within 0–100 % and the rain lock must not be negative.
 - **Node A** reads the ZTS-3002 soil probe through the MAX485's stray turnaround byte; EC is now reported in µS/cm.
 - **Node C** current-sensor divider calibrated to the fitted resistors; the pump-on LED works; the zero-current boot hint is correct.
 

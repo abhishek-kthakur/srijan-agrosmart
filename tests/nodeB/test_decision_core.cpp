@@ -93,6 +93,47 @@ TEST(invalid_profiles_are_rejected)
     CHECK(!decision_profile_valid(&p));
     p = profile(), p.max_daily_l = 0.0f;
     CHECK(!decision_profile_valid(&p));
+    p = profile(), p.wilting_point_vwc = -1.0f;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.field_capacity_vwc = 101.0f;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.rain_lock_mm = -1.0f;
+    CHECK(!decision_profile_valid(&p));
+}
+
+TEST(zero_efficiency_is_rejected)
+{
+    // The dose is deficit / efficiency: 0 % would divide by zero and order the full max dose
+    FarmProfile p           = profile();
+    p.irrigation_efficiency = 0.0f;
+    CHECK(!decision_profile_valid(&p));
+    p.irrigation_efficiency = 0.1f;  // poor, but a real number
+    CHECK(decision_profile_valid(&p));
+    p.irrigation_efficiency = 100.0f;  // the upper bound is allowed
+    CHECK(decision_profile_valid(&p));
+}
+
+TEST(nan_in_any_profile_field_is_rejected)
+{
+    FarmProfile p           = profile();
+    p.irrigation_efficiency = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.field_capacity_vwc = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.wilting_point_vwc = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.mad_percent = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.root_depth_m = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.field_area_m2 = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.max_dose_l = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.max_daily_l = NAN;
+    CHECK(!decision_profile_valid(&p));
+    p = profile(), p.rain_lock_mm = NAN;
+    CHECK(!decision_profile_valid(&p));
 }
 
 // ── Sensor ranges ──────────────────────────────────────────────────────────
@@ -387,6 +428,8 @@ int main()
 {
     RUN(default_profile_is_valid);
     RUN(invalid_profiles_are_rejected);
+    RUN(zero_efficiency_is_rejected);
+    RUN(nan_in_any_profile_field_is_rejected);
     RUN(healthy_record_without_humidity_is_in_range);
     RUN(out_of_range_or_missing_values_are_rejected);
     RUN(day_number_and_rollover_offset);
