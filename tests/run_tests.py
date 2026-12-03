@@ -67,6 +67,7 @@ PY_TESTS = [
     "tests/test_perfboard_drawings.py",
     "tests/test_reference_circuits.py",
     "tests/test_uart_contract.py",
+    "tests/test_cross_node_constants.py",
     "tools/check_includes.py",
 ]
 

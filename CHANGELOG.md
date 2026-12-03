@@ -17,6 +17,8 @@ and the project uses [Semantic Versioning](https://semver.org/). Commit messages
 - Reference circuits for PCB design (`docs/circuits`): system overview, Node A, Node B, PRAGYA HMI and Node C on A3 sheets, with connection tables and parts lists, generated and checked by `tools/gen_reference_circuits.py` (pin maps from `pins.h`, no 5 V output on a 3.3 V pin, supply ranges, drawing connectivity).
 - Repository front matter: README with architecture, sequence, decision and state diagrams; LICENSE (MIT); CONTRIBUTING; SECURITY; issue and pull-request templates; firmware build CI.
 
+- Cross-node constant check (`tests/test_cross_node_constants.py`): the LoRa radio settings of Node A, B and C, the pump flow rate and low-battery limit shared by Node B and C, Node B's runtime and dose against Node C's ceilings, the command-token age against Node C's heartbeat period, and the Pico link baud rate must agree.
+
 ### Changed
 - Node B decision rules moved out of `decision_task` into the pure module `decision_core`: sensor and profile validation, the VWC median filter, the safety and operational gates in priority order, the FAO-56 water balance and the dose caps. Behaviour is unchanged; every gate, its order and boundaries, the README worked example and each dose cap are now covered by host tests (`tests/nodeB/test_decision_core.cpp`).
 
